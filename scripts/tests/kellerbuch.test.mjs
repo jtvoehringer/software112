@@ -683,18 +683,18 @@ describe('rueckverfolgung', () => {
 
   test('Füllung × Ursprung: Anteile, GST/KG als Code, Maßnahmen je Lese mit Zeitfenster', () => {
     const [kopf, ...z] = zellen(csv.csvText(rueck.rueckverfolgungZeilen(ketten), rueck.SPALTEN_RUECKVERFOLGUNG))
-    assert.equal(kopf.length, 33)   // KAN-131: °KMW, °Oe, gemessen in; KAN-89: BKI-Kürzel (Füllung, Lese); KAN-201: Prüfnummer (Tank); KAN-477: Ernte-Nr. am Ende
-    assert.deepEqual(kopf.slice(23, 26), ['Mostgewicht (°KMW)', 'Mostgewicht (°Oe)', 'Mostgewicht gemessen in'])
-    assert.deepEqual(kopf.slice(26), ['Behandlungen ab', 'Behandlungen bis', 'Behandlungen (Anzahl)', 'Behandlungen (Datum Mittel)', 'Hinweis Behandlungen', 'Prüfnummer (Tank)', 'Ernte-Nr.'])
+    assert.equal(kopf.length, 34)   // KAN-131: °KMW, °Oe, gemessen in; KAN-488: Brix; KAN-89: BKI-Kürzel (Füllung, Lese); KAN-201: Prüfnummer (Tank); KAN-477: Ernte-Nr. am Ende
+    assert.deepEqual(kopf.slice(23, 27), ['Mostgewicht (°KMW)', 'Mostgewicht (°Oe)', 'Brix (°Bx)', 'Mostgewicht gemessen in'])
+    assert.deepEqual(kopf.slice(27), ['Behandlungen ab', 'Behandlungen bis', 'Behandlungen (Anzahl)', 'Behandlungen (Datum Mittel)', 'Hinweis Behandlungen', 'Prüfnummer (Tank)', 'Ernte-Nr.'])
     assert.equal(z.length, 4)
     const [a, b, c, d] = z
     assert.deepEqual(a.slice(0, 9), ['Cuvée Rot', 'L-26-02', '04023/26', '01.03.2026', '2024', 'Cuvée', '', '1000', '750'])   // KAN-89: „Cuvée“ ohne amtliches Kürzel
     assert.deepEqual(a.slice(9, 17), ['ZW 2024', '2024', '450,00', '60,0', 'Pressung', '30.09.2024', '700,00', 'Ried Hochrain'])
-    assert.deepEqual(a.slice(17, 26), ['04023', '1234/5', 'Zweigelt', 'ZW', '600', '29.09.2024', '19,25', '95,5', '°KMW'])   // °KMW verlustfrei (2 Stellen), °Oe gerechnet
+    assert.deepEqual(a.slice(17, 27), ['04023', '1234/5', 'Zweigelt', 'ZW', '600', '29.09.2024', '19,25', '95,5', '22,6', '°KMW'])   // °KMW verlustfrei (2 Stellen), °Oe gerechnet
     // Fensterbeginn immer 01.01. des Jahrgangs (Spalte „Behandlungen ab“), kein Hinweis dazu
-    assert.deepEqual(a.slice(26), ['01.01.2024', '29.09.2024', '1', '12.09.2024 Cuprozin', '', '', '2024/1-03'])   // KAN-477: Ernte-Nr. am Ende
+    assert.deepEqual(a.slice(27), ['01.01.2024', '29.09.2024', '1', '12.09.2024 Cuprozin', '', '', '2024/1-03'])   // KAN-477: Ernte-Nr. am Ende
     assert.deepEqual([b[16], b[17], b[18]], ['Ried Au', '', ''])
-    assert.deepEqual(b.slice(26), ['01.01.2024', '30.09.2024', '2', '01.07.2024–03.07.2024 Laubarbeit (GST 7/1, 7/2) | 01.08.2024 Düngung (am Weingarten erfasst)',
+    assert.deepEqual(b.slice(27), ['01.01.2024', '30.09.2024', '2', '01.07.2024–03.07.2024 Laubarbeit (GST 7/1, 7/2) | 01.08.2024 Düngung (am Weingarten erfasst)',
       'Lese ohne Grundstück erfasst – Maßnahmen aller Grundstücke des Weingartens ab 01.01. des Jahrgangs aufgeführt.', '', ''])
     assert.equal(c.at(-1), '', 'ohne Pressung keine Ernte-Nr.')
     assert.deepEqual([c[9], c[12], c[13], c[14]], ['BF Zukauf', '40,0', 'ohne Pressung (Zukauf, Eröffnungsbestand oder Verschnitt – siehe Blend-Protokoll)', ''])
@@ -720,10 +720,10 @@ describe('blend-protokoll', () => {
   ]
   test('eine Zeile je Herkunftsanteil, Menge anteilig aus der Bezugsmenge', () => {
     const [k, a, b] = zellen(csv.csvText(blend.blendZeilen(kopf, komp), blend.SPALTEN_BLEND))
-    assert.equal(k.length, 20)   // KAN-131: °KMW, °Oe, gemessen in
-    assert.deepEqual(k.slice(13, 16), ['Mostgewicht (°KMW)', 'Mostgewicht (°Oe)', 'Mostgewicht gemessen in'])
-    assert.deepEqual(a, ['Füllung', 'Cuvée Rot', 'N 77/26', 'L-26-02', 'Ried Hochrain · GST 1234/5', 'Pressung', 'Zweigelt', 'ZW', '2024', 'Ried Hochrain', '04023', '1234/5', '29.09.2024', '19,25', '95,5', '°KMW', '', '66,7', '750,00', '500,25'])
-    assert.deepEqual([b[4], b[5], b[16], b[17], b[19]], ['Zukauf – +Weinhandel Huber', 'Zukauf', "'+Weinhandel Huber", '33,3', '249,75'])
+    assert.equal(k.length, 21)   // KAN-131: °KMW, °Oe, gemessen in; KAN-488: Brix
+    assert.deepEqual(k.slice(13, 17), ['Mostgewicht (°KMW)', 'Mostgewicht (°Oe)', 'Brix (°Bx)', 'Mostgewicht gemessen in'])
+    assert.deepEqual(a, ['Füllung', 'Cuvée Rot', 'N 77/26', 'L-26-02', 'Ried Hochrain · GST 1234/5', 'Pressung', 'Zweigelt', 'ZW', '2024', 'Ried Hochrain', '04023', '1234/5', '29.09.2024', '19,25', '95,5', '22,6', '°KMW', '', '66,7', '750,00', '500,25'])
+    assert.deepEqual([b[4], b[5], b[17], b[18], b[20]], ['Zukauf – +Weinhandel Huber', 'Zukauf', "'+Weinhandel Huber", '33,3', '249,75'])
   })
   test('Parameter: genau eine Füllung oder Charge', async () => {
     assert.match((await ausfuehren('blend-protokoll', '', attrappe({}))).parameterFehler, /genau eine/)

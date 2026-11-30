@@ -158,7 +158,7 @@ export function ausMessung(wert: number | null | undefined, einheit: Mostgewicht
     return { kmw: h / 100, oechsle: oeZehntel(h) / 10, einheit: 'kmw' }
   }
   if (einheit === 'brix') {
-    // KAN-488: Brix → °Oe (× 4,25) → °KMW (Variante B); Bereich und Rundung in ausBrix()
+    // KAN-488: Brix → °KMW (× 0,85, abgerundet) → °Oe (BKI-Formel); Bereich und Rundung in ausBrix()
     const b = ausBrix(wert) as BrixMessung
     return { kmw: b.kmw, oechsle: b.oechsle, einheit: 'brix', brix: b.brix }
   }
@@ -380,71 +380,72 @@ export function format(
 }
 
 // ── Brix (KAN-488, 30.11.2026) ──────────────────────────────────────────────
-// Dritte gemessene Einheit. Entscheidung Jörgen 30.11.2026 (Quelle im Ticket): °Oe = 4,25 × Brix.
-// Gemessen in Brix (≤ 1 Stelle, 0–80 °Bx): °Oe kaufmännisch auf 0,1, °KMW daraus wie bei jeder
-// Öchsle-Messung (Variante B) – die Stufe kommt weiter nur aus °KMW. Umgekehrt ist Brix = °Oe ÷ 4,25
-// auf 0,1 ein umgerechneter Wert („≈“). Ein Brix-Messwert lässt sich aus seinem °Oe exakt
-// zurückrechnen (0,1 °Bx = 0,425 °Oe, der Rundungsfehler von 0,05 °Oe reicht nie bis zum nächsten
-// Zehntel). °KMW ↔ °Oe bleibt die BKI-Formel; der Faktor 4,86 derselben Quelle wird nicht verwendet.
-// Gleichlauf mit der Datenbank: s112_oechsle_aus_brix, s112_brix_aus_oechsle (Golden-Tabelle
-// scripts/tests/golden/mostgewicht_brix_golden.csv). Gerechnet wird in ganzen Zehnteln (exakt wie numeric).
+// Dritte gemessene Einheit. Entscheidung Jörgen 30.11.2026 (Ticket-Kommentar, Variante D): °KMW = 0,85 × Brix –
+// Weingesetz 2009 § 2 Abs. 1 Z 7: 1 °KMW ist 1:17 des Massengehalts einer wässrigen Saccharoselösung von 20 %,
+// also 20 °Bx = 17 °KMW. (Die zuerst umgesetzte Formel °Oe = 4,25 × Brix ist damit ersetzt, Migration kan488c.)
+// Gemessen in Brix (≤ 1 Stelle, 0–70 °Bx): °KMW auf 0,01 ABGERUNDET (0,1 °Bx = 0,085 °KMW; nie über eine
+// Stufenschwelle), °Oe daraus wie bei jeder °KMW-Messung (BKI-Formel) – die Stufe kommt weiter nur aus °KMW.
+// Umgekehrt ist Brix = °KMW ÷ 0,85 auf 0,1 ein umgerechneter Wert („≈“). Ein Brix-Messwert lässt sich aus seinem
+// °KMW exakt zurückrechnen (das Abrunden nimmt höchstens 0,005 °KMW, ein halbes Zehntel Brix wären 0,0425).
+// Gleichlauf mit der Datenbank: s112_kmw_aus_brix, s112_brix_aus_kmw (Prüfsummen in DB-Test 99_brix und
+// scripts/tests/kan488-brix.test.mjs). Gerechnet wird in ganzen Zehnteln bzw. Hundertsteln (exakt wie numeric).
 
 export const BRIX_ZEICHEN = '°Bx'
 export const BRIX_STELLEN = 1
-/** Eingabebereich wie der CHECK der Migration (<tabelle>_brix_bereich_check); 80 °Bx = 340,0 °Oe */
-export const BRIX_MAX = 80
-export const OECHSLE_JE_BRIX = 4.25
+/** Eingabebereich wie der CHECK der Migration (<tabelle>_brix_bereich_check); 70 °Bx = 59,50 °KMW */
+export const BRIX_MAX = 70
+export const KMW_JE_BRIX = 0.85
 
 /** Ein in Brix gemessenes Mostgewicht mit den daraus gerechneten Werten */
 export interface BrixMessung {
   /** °Bx auf 0,1 – der Messwert */
   brix: number
-  /** °Oe auf 0,1 = 4,25 × Brix */
-  oechsle: number
-  /** °KMW auf 0,01 aus °Oe (Variante B) – bestimmt die Stufe */
+  /** °KMW auf 0,01 = 0,85 × Brix, abgerundet – bestimmt die Stufe */
   kmw: number
+  /** °Oe auf 0,1 aus °KMW (BKI-Formel) */
+  oechsle: number
 }
 
-/** °Oe-Zehntel zu Brix-Zehnteln t ≥ 0: round(t × 4,25), halbe aufwärts – in ganzen Zahlen */
-function oeZehntelAusBrixZehntel(t: number): number {
-  const x = t * 425 + 50
-  return (x - (x % 100)) / 100
+/** °KMW-Hundertstel zu Brix-Zehnteln t ≥ 0: floor(t × 8,5) – in ganzen Zahlen */
+function kmwHundertstelAusBrixZehntel(t: number): number {
+  const x = t * 85
+  return (x - (x % 10)) / 10
 }
 
-/** Brix-Zehntel zu °Oe-Zehnteln z ≥ 0: round(z ÷ 4,25) – in ganzen Zahlen (einen Gleichstand gibt es nicht) */
-function brixZehntelAusOeZehntel(z: number): number {
-  const x = z * 200 + 425
-  return (x - (x % 850)) / 850
+/** Brix-Zehntel zu °KMW-Hundertsteln h ≥ 0: round(h ÷ 8,5) – in ganzen Zahlen (einen Gleichstand gibt es nicht) */
+function brixZehntelAusKmwHundertstel(h: number): number {
+  const x = h * 4 + 17
+  return (x - (x % 34)) / 34
 }
 
-/** °Oe (auf 0,1) aus Brix: 4,25 × Brix. Brix wird vorher kaufmännisch auf 0,1 gerundet. */
-export function oechsleAusBrix(brix: number): number {
+/** °KMW (auf 0,01, abgerundet) aus Brix: 0,85 × Brix. Brix wird vorher kaufmännisch auf 0,1 gerundet. */
+export function kmwAusBrix(brix: number): number {
   if (typeof brix !== 'number' || !Number.isFinite(brix) || brix < 0) throw new RangeError(`Brix ist keine gültige Zahl ≥ 0: ${String(brix)}`)
-  return oeZehntelAusBrixZehntel(einheiten(brix, BRIX_STELLEN)) / 10
+  return kmwHundertstelAusBrixZehntel(einheiten(brix, BRIX_STELLEN)) / 100
 }
 
-/** Brix (auf 0,1) aus °Oe: °Oe ÷ 4,25 – ein umgerechneter Wert, außer das Mostgewicht wurde in Brix gemessen */
-export function brixAusOechsle(oechsle: number): number {
-  if (typeof oechsle !== 'number' || !Number.isFinite(oechsle) || oechsle < 0) throw new RangeError(`°Oe ist keine gültige Zahl ≥ 0: ${String(oechsle)}`)
-  return brixZehntelAusOeZehntel(einheiten(oechsle, OECHSLE_STELLEN)) / 10
+/** Brix (auf 0,1) aus °KMW: °KMW ÷ 0,85 – ein umgerechneter Wert, außer das Mostgewicht wurde in Brix gemessen */
+export function brixAusKmw(kmw: number): number {
+  if (typeof kmw !== 'number' || !Number.isFinite(kmw) || kmw < 0) throw new RangeError(`°KMW ist keine gültige Zahl ≥ 0: ${String(kmw)}`)
+  return brixZehntelAusKmwHundertstel(einheiten(kmw, KMW_STELLEN)) / 10
 }
 
 /**
  * Alle drei Werte zu einem Brix-Messwert. null/undefined → null. Keine endliche Zahl, negativ oder
- * über 80 °Bx → RangeError (Eingaben vorher mit parseBrix() prüfen). Die Stufe nur aus `.kmw`.
+ * über 70 °Bx → RangeError (Eingaben vorher mit parseBrix() prüfen). Die Stufe nur aus `.kmw`.
  */
 export function ausBrix(wert: number | null | undefined): BrixMessung | null {
   if (wert == null) return null
   if (typeof wert !== 'number' || !Number.isFinite(wert)) throw new RangeError(`Brix ist keine gültige Zahl: ${String(wert)}`)
   const t = einheiten(wert, BRIX_STELLEN)
   if (wert < 0 || t > BRIX_MAX * 10) throw new RangeError(`Mostgewicht außerhalb 0–${BRIX_MAX} ${BRIX_ZEICHEN}: ${wert}`)
-  const z = oeZehntelAusBrixZehntel(t)
-  return { brix: t / 10, oechsle: z / 10, kmw: kmwHundertstelVarianteB(z) / 100 }
+  const h = kmwHundertstelAusBrixZehntel(t)
+  return { brix: t / 10, kmw: h / 100, oechsle: oeZehntel(h) / 10 }
 }
 
 /**
  * Prüft eine Texteingabe in Brix: Komma oder Punkt, höchstens 1 Nachkommastelle (Nullen am Ende
- * zählen nicht), Bereich 0–80 °Bx. Leer = null.
+ * zählen nicht), Bereich 0–70 °Bx. Leer = null.
  */
 export function parseBrix(text: string | null | undefined): MostgewichtParseErgebnis {
   const s = String(text ?? '').trim()
@@ -468,10 +469,10 @@ export function formatBrix(brix: number): string {
 
 // ── Brix als Einheit in Eingabe und Anzeige (KAN-488 Teil 2) ────────────────
 
-/** Brix eines Mostgewichts: der Messwert (einheit 'brix'), sonst aus °Oe umgerechnet („≈“).
- *  Eine Brix-Messung ohne mitgeführten Messwert ergibt aus ihrem °Oe exakt denselben Wert. */
+/** Brix eines Mostgewichts: der Messwert (einheit 'brix'), sonst aus °KMW umgerechnet („≈“).
+ *  Eine Brix-Messung ohne mitgeführten Messwert ergibt aus ihrem °KMW exakt denselben Wert. */
 export function brixVon(m: Mostgewicht): number {
-  return m.einheit === 'brix' && typeof m.brix === 'number' && Number.isFinite(m.brix) ? m.brix : brixAusOechsle(Math.max(0, m.oechsle))
+  return m.einheit === 'brix' && typeof m.brix === 'number' && Number.isFinite(m.brix) ? m.brix : brixAusKmw(Math.max(0, m.kmw))
 }
 
 /**

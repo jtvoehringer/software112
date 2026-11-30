@@ -519,7 +519,7 @@ function BetriebTabOwn({ daten }: { daten: EigeneBetriebsdaten }) {
 const MOSTGEWICHT_EINHEIT_OPTS: { value: MostgewichtEinheit; label: string; text: string }[] = [
   { value: 'kmw',     label: '°KMW (Klosterneuburger Mostwaage)', text: 'Einheit des österreichischen Weingesetzes – Standard.' },
   { value: 'oechsle', label: '°Oe (Öchsle)',                      text: 'Wenn du meist in Öchsle misst, z. B. mit Dichtemesser oder Öchsle-Refraktometer.' },
-  { value: 'brix',    label: '°Bx (Brix)',                        text: 'Wenn du meist mit einem Brix-Refraktometer misst. Umrechnung: °Oe = 4,25 × Brix, °KMW daraus.' },
+  { value: 'brix',    label: '°Bx (Brix)',                        text: 'Wenn du meist mit einem Brix-Refraktometer misst. Umrechnung nach Weingesetz: °KMW = 0,85 × Brix (20 °Bx = 17 °KMW), °Oe daraus.' },
 ]
 
 function KellerwirtschaftTabOwn({ daten }: { daten: EigeneBetriebsdaten }) {

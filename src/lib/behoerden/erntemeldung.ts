@@ -25,7 +25,7 @@ import { qualitaetLabel } from '@/lib/wein/qualitaet'
 import { erntemeldungRahmen, leseTitel } from '@/lib/wein/lesen'
 import { MeldungsFehler } from './typen'
 import { Hinweise, datumAT, kuerzelWarnungen, textOderNull, zahlOderNull } from './ernte_hilfen'
-import { gemessenInText, mostgewichtFuerExport, type MostgewichtExport } from './mostgewicht_export'
+import { BRIX_KOPF, brixZuKmw, gemessenInText, mostgewichtFuerExport, type MostgewichtExport } from './mostgewicht_export'
 import { ohneStornierte } from './traubenverkauf'
 import { gstImJahr } from '../wein/grundstueckAktiv'
 import { ernteNummer } from '../kellerbuch/chargeErnten'
@@ -264,6 +264,7 @@ export const SPALTEN_LESEDATEN: CsvSpalte<LeseZeile>[] = [
   { kopf: 'Menge (kg)', typ: 'dezimal', stellen: STELLEN.kgGenau, wert: z => z.mengeKg },
   { kopf: 'Mostgewicht (°KMW)', typ: 'dezimal', stellen: STELLEN.kmw, wert: z => z.mostgewicht.kmw },
   { kopf: 'Mostgewicht (°Oe)', typ: 'dezimal', stellen: STELLEN.oechsle, wert: z => z.mostgewicht.oechsle },
+  { kopf: BRIX_KOPF, typ: 'dezimal', stellen: STELLEN.brix, wert: z => z.mostgewicht.brix },
   { kopf: 'Mostgewicht gemessen in', typ: 'text', wert: z => gemessenInText(z.mostgewicht.einheit) },
   { kopf: 'Qualitätsstufe', typ: 'text', wert: z => (z.qualitaetsstufe ? qualitaetLabel(z.qualitaetsstufe) : null) },
   { kopf: 'Lesemethode', typ: 'text', wert: z => (z.lesemethode ? LESEMETHODE_LABEL[z.lesemethode] ?? z.lesemethode : null) },
@@ -791,10 +792,12 @@ export const SPALTEN_ERNTEMELDUNG: CsvSpalte<ErnteZeile>[] = [
   { kopf: 'Menge (kg)', typ: 'dezimal', stellen: STELLEN.kg, wert: z => z.mengeKg },
   { kopf: 'davon als Trauben verkauft (kg)', typ: 'dezimal', stellen: STELLEN.kg, wert: z => z.verkauftKg },
   { kopf: 'Menge (hl)', typ: 'dezimal', stellen: STELLEN.hl, wert: z => z.mengeHl },
-  // KAN-364 (Entscheidung Jörgen 27.10.2026): Ausnahme von mostgewichtCsvSpalten() – nur °KMW und °Oe, ohne „gemessen in“,
+  // KAN-364 (Entscheidung Jörgen 27.10.2026): Ausnahme von mostgewichtCsvSpalten() – nur °KMW, °Oe und Brix, ohne „gemessen in“,
   // weil es mengengewichtete Mittelwerte je Sorte sind (gemessen wurde je Lese, teils in verschiedenen Einheiten)
   { kopf: 'Mostgewicht (°KMW)', typ: 'dezimal', stellen: STELLEN.kmw, wert: z => z.kmw },
   { kopf: 'Mostgewicht (°Oe)', typ: 'dezimal', stellen: STELLEN.oechsle, wert: z => z.oechsle },
+  // KAN-488: Brix zum Mittelwert – aus dem °KMW des Mittels umgerechnet (°KMW ÷ 0,85), nie aus Brix gemittelt
+  { kopf: BRIX_KOPF, typ: 'dezimal', stellen: STELLEN.brix, wert: z => brixZuKmw(z.kmw) },
   { kopf: 'Qualitätsstufe', typ: 'text', wert: z => (z.qualitaetsstufe ? qualitaetLabel(z.qualitaetsstufe) : null) },
   { kopf: 'Ertrag (kg/ha)', typ: 'ganzzahl', wert: z => z.ertragKgHa },
   { kopf: 'Höchstertrag (kg/ha)', typ: 'ganzzahl', wert: z => z.hoechstertragKgHa },

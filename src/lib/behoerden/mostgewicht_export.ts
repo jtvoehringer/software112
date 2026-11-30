@@ -10,13 +10,16 @@
 //   • Hinweis (X-Warnung) nur für GEMESSENE Werte, deren exportierte Rundung eine andere Stufe
 //     ergibt als der gespeicherte °KMW – nach Entscheidung 8 eine reine Absicherung (z. B. Zeilen,
 //     deren °KMW und °Oe vor Migration A nicht zusammenpassen).
+// Brix (KAN-488 Teil 3, Entscheidung Jörgen 30.11.2026 – Frage 5 = B): Meldungen haben zusätzlich die Spalte
+// „Brix (°Bx)“ nach °Oe – der Messwert, wenn in Brix gemessen wurde, sonst aus °KMW umgerechnet (°KMW ÷ 0,85, 1 Stelle);
+// „gemessen in“ kennt „°Bx“. Ausnahmen wie bisher: BKI-EDV-Liste und TB-Formblatt (nur °KMW).
 // Texte statt Spalten (Weinbuch, Details einer Lese): mostgewichtWeinbuchText(); die drei Spalten einer Meldung:
 // mostgewichtCsvSpalten() (KAN-131).
 // Isomorph, ohne Server-/Next-Importe (scripts/tests/ernte.test.mjs lädt die Datei direkt).
 
 import {
-  abrunden, ausMessung, EINHEIT_ZEICHEN, format as formatMostgewicht, formatKmw, formatOechsle, runden,
-  KMW_STELLEN, OECHSLE_STELLEN, type MostgewichtEinheit,
+  abrunden, ausMessung, brixAusKmw, brixVon, EINHEIT_ZEICHEN, format as formatMostgewicht, formatKmw, formatOechsle, runden, wertText,
+  BRIX_STELLEN, KMW_STELLEN, OECHSLE_STELLEN, type MostgewichtEinheit,
 } from '@/lib/wein/mostgewicht'
 import { mostgewichtAusGespeichert, type GespeichertesMostgewicht } from '@/lib/wein/mostgewichtFormular'
 import { kmwZuQualitaet } from '@/lib/weinqualitaet'
@@ -28,13 +31,22 @@ export type MostgewichtExport = {
   kmw: number | null
   /** °Oe mit einer Stelle */
   oechsle: number | null
-  /** gemessene Einheit ('kmw' | 'oechsle'), ohne Mostgewicht null */
+  /** Brix mit einer Stelle – der Messwert (Einheit 'brix'), sonst aus °KMW umgerechnet (KAN-488) */
+  brix: number | null
+  /** gemessene Einheit ('kmw' | 'oechsle' | 'brix'), ohne Mostgewicht null */
   einheit: MostgewichtEinheit | null
   /** X-Warnung, falls die exportierte Rundung des Messwerts die Stufe ändert – sonst null */
   stufenHinweis: string | null
 }
 
-const LEER: MostgewichtExport = { kmw: null, oechsle: null, einheit: null, stufenHinweis: null }
+const LEER: MostgewichtExport = { kmw: null, oechsle: null, brix: null, einheit: null, stufenHinweis: null }
+
+/** Brix (1 Stelle) zu einem °KMW-Wert – für Spalten mit Mittelwerten (AMA-Erntemeldung); ohne °KMW bzw. außerhalb
+ *  des Bereichs null */
+export function brixZuKmw(kmw: number | null | undefined): number | null {
+  if (kmw === null || kmw === undefined || !Number.isFinite(kmw) || kmw < 0) return null
+  return runden(brixAusKmw(kmw), BRIX_STELLEN)
+}
 
 /** Mostgewicht einer Zeile für den Export (siehe Dateikopf). `kmwStellen`: 2 = verlustfrei
  *  (Lesedaten, Erntemeldung), 1 = BKI-EDV-Liste und Traubenverkauf-Liste. */
@@ -43,6 +55,7 @@ export function mostgewichtFuerExport(g: GespeichertesMostgewicht | null | undef
   if (!m) return LEER
   const kmw = abrunden(m.kmw, kmwStellen)
   const oechsle = runden(m.oechsle, OECHSLE_STELLEN)
+  const brix = runden(brixVon(m), BRIX_STELLEN)
 
   // Stufe des exportierten Messwerts gegen die Stufe des gespeicherten °KMW (Rechenregel 1)
   let stufeExport: string | null = null
@@ -50,22 +63,23 @@ export function mostgewichtFuerExport(g: GespeichertesMostgewicht | null | undef
     stufeExport = kmwZuQualitaet(kmw)
   } else {
     try {
-      const aus = ausMessung(oechsle, 'oechsle')
+      const aus = m.einheit === 'brix' ? ausMessung(brix, 'brix') : ausMessung(oechsle, 'oechsle')
       stufeExport = aus ? kmwZuQualitaet(aus.kmw) : null
     } catch {
       stufeExport = null   // außerhalb des Eingabebereichs (Altbestand) – keine Aussage
     }
   }
   const stufeGespeichert = kmwZuQualitaet(m.kmw)
-  const exportiert = m.einheit === 'kmw' ? `${formatKmw(kmw, kmwStellen)} °KMW` : `${formatOechsle(oechsle)} °Oe`
+  const exportiert = m.einheit === 'kmw' ? `${formatKmw(kmw, kmwStellen)} °KMW`
+    : m.einheit === 'brix' ? wertText(m, 'brix') : `${formatOechsle(oechsle)} °Oe`
   const stufenHinweis = stufeExport !== null && stufeExport !== stufeGespeichert
     ? `Mostgewicht gemessen in ${EINHEIT_ZEICHEN[m.einheit]}: exportiert ${exportiert} ergibt rechnerisch ${qualitaetLabel(stufeExport)}, `
       + `der gespeicherte Wert ${formatKmw(m.kmw, 2)} °KMW ${qualitaetLabel(stufeGespeichert)} – Mostgewicht bitte prüfen.`
     : null
-  return { kmw, oechsle, einheit: m.einheit, stufenHinweis }
+  return { kmw, oechsle, brix, einheit: m.einheit, stufenHinweis }
 }
 
-/** Text der Spalte „Mostgewicht gemessen in“ („°KMW“ / „°Oe“), ohne Mostgewicht null */
+/** Text der Spalte „Mostgewicht gemessen in“ („°KMW“ / „°Oe“ / „°Bx“), ohne Mostgewicht null */
 export function gemessenInText(einheit: MostgewichtEinheit | null | undefined): string | null {
   return einheit ? EINHEIT_ZEICHEN[einheit] : null
 }
@@ -80,13 +94,18 @@ export function mostgewichtWeinbuchText(g: GespeichertesMostgewicht | null | und
   return formatMostgewicht(m, 'kmw', { kmwStellen: KMW_STELLEN })
 }
 
-/** KAN-131: die drei Spalten „Mostgewicht (°KMW)“, „Mostgewicht (°Oe)“ und „Mostgewicht gemessen in“ einer Meldung –
- *  °KMW vor °Oe, °KMW auf `kmwStellen` abgerundet, °Oe mit einer Stelle (KAN-128, Entscheidungen 8 und 9) */
+/** Kopf der Brix-Spalte (KAN-488) – in allen Meldungen gleich */
+export const BRIX_KOPF = 'Brix (°Bx)'
+
+/** KAN-131/KAN-488: die Spalten „Mostgewicht (°KMW)“, „Mostgewicht (°Oe)“, „Brix (°Bx)“ und „Mostgewicht gemessen in“
+ *  einer Meldung – °KMW vor °Oe, °KMW auf `kmwStellen` abgerundet, °Oe und Brix mit einer Stelle (KAN-128,
+ *  Entscheidungen 8 und 9; Brix = Messwert bzw. °KMW ÷ 0,85) */
 export function mostgewichtCsvSpalten<Z>(lies: (z: Z) => GespeichertesMostgewicht | null | undefined, kmwStellen: 1 | 2): CsvSpalte<Z>[] {
   const mg = (z: Z) => mostgewichtFuerExport(lies(z), kmwStellen)
   return [
     { kopf: 'Mostgewicht (°KMW)', typ: 'dezimal', stellen: kmwStellen === 1 ? STELLEN.kmwBki : STELLEN.kmw, wert: z => mg(z).kmw },
     { kopf: 'Mostgewicht (°Oe)', typ: 'dezimal', stellen: STELLEN.oechsle, wert: z => mg(z).oechsle },
+    { kopf: BRIX_KOPF, typ: 'dezimal', stellen: STELLEN.brix, wert: z => mg(z).brix },
     { kopf: 'Mostgewicht gemessen in', typ: 'text', wert: z => gemessenInText(mg(z).einheit) },
   ]
 }

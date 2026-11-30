@@ -13,12 +13,12 @@
 // (Sammelerfassung je Grundstück, Verkaufsformular, Assistent – S5), gilt dasselbe über
 // mostgewichtAusWert(); messwertText() liefert den Messwert dafür.
 //
-// Brix (KAN-488): gemessen in Brix heißt Einheit 'brix' mit °Oe = 4,25 × Brix und °KMW daraus. Geschrieben werden
-// weiter nur °KMW, °Oe und die Einheit – die Brix-Spalte füllt der Abgleich-Trigger aus dem °Oe (der Messwert lässt
+// Brix (KAN-488): gemessen in Brix heißt Einheit 'brix' mit °KMW = 0,85 × Brix und °Oe daraus. Geschrieben werden
+// weiter nur °KMW, °Oe und die Einheit – die Brix-Spalte füllt der Abgleich-Trigger aus dem °KMW (der Messwert lässt
 // sich daraus exakt zurückrechnen). Beim Lesen genügen deshalb dieselben drei Spalten; `brix` ist optional.
 
 import {
-  abrunden, ausBrix, ausMessung, brixAusOechsle, brixVon, istMostgewichtEinheit, kmwAusOechsle, oechsleAusKmw, parseEingabe, runden,
+  abrunden, ausBrix, ausMessung, brixAusKmw, brixVon, istMostgewichtEinheit, kmwAusOechsle, oechsleAusKmw, parseEingabe, runden,
   KMW_STELLEN, OECHSLE_STELLEN,
   type Mostgewicht, type MostgewichtEinheit,
 } from './mostgewicht'
@@ -28,7 +28,7 @@ export interface GespeichertesMostgewicht {
   kmw?: number | string | null
   oechsle?: number | string | null
   einheit?: string | null
-  /** Brix-Messwert (nur bei Einheit 'brix'); fehlt er, wird er aus °Oe zurückgerechnet */
+  /** Brix-Messwert (nur bei Einheit 'brix'); fehlt er, wird er aus °KMW zurückgerechnet */
   brix?: number | string | null
 }
 
@@ -51,9 +51,9 @@ export function mostgewichtAusGespeichert(g: GespeichertesMostgewicht | null | u
   if (k == null && o == null && !(g?.einheit === 'brix' && zahl(g?.brix) != null)) return null
   const gespeichert = g?.einheit
   if (gespeichert === 'brix') {
-    // KAN-488: Messwert aus der Brix-Spalte, sonst exakt aus °Oe; außerhalb des Bereichs wie eine °Oe-/°KMW-Zeile
+    // KAN-488: Messwert aus der Brix-Spalte, sonst exakt aus °KMW; außerhalb des Bereichs wie eine °KMW-/°Oe-Zeile
     try {
-      const b = zahl(g?.brix) ?? (o != null ? brixAusOechsle(o) : null)
+      const b = zahl(g?.brix) ?? (k != null ? brixAusKmw(k) : null)
       const r = ausBrix(b)
       if (r) return { kmw: k ?? r.kmw, oechsle: o ?? r.oechsle, einheit: 'brix', brix: r.brix }
     } catch { /* weiter unten als °Oe bzw. °KMW */ }
@@ -151,7 +151,7 @@ export function mostgewichtAusFormular(
  * und `mostgewicht_einheit`. Beide Werte immer gemeinsam – Löschen setzt beide auf NULL (Einheit
  * 'kmw', die Spalte ist NOT NULL); nur `oechsle = NULL` rechnete der Trigger aus dem alten °KMW
  * zurück (Rechenregel 4). Einheit 'brix' (KAN-488): die Brix-Spalte wird nicht geschrieben – der Trigger rechnet
- * sie aus dem °Oe (INSERT, Einheitenwechsel und geändertes °Oe), bei 'kmw'/'oechsle' leert er sie.
+ * sie aus dem °KMW (INSERT, Einheitenwechsel und geändertes °KMW), bei 'kmw'/'oechsle' leert er sie.
  */
 export function mostgewichtSpalten<K extends string>(
   m: Mostgewicht | null,
