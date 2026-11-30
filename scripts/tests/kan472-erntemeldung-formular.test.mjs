@@ -126,7 +126,7 @@ describe('KAN-472: CSV und Verdrahtung', nurMitHooks, () => {
   test('CSV-Spalten: Liter wie am Formular, kein hl; kg, Fläche und Mostgewicht zusätzlich', () => {
     const koepfe = m.SPALTEN_ERNTE_FORMULAR.map(s => s.kopf)
     assert.deepEqual(koepfe, ['Rebsorte', 'BKI-Kürzel', 'Qualitätsstufe', 'Kürzel Qualitätsstufe', 'Selbst eingefüllter Wein (l)', 'Verkaufte Trauben (l)', 'Summe (l)',
-      'Menge (kg)', 'davon als Trauben verkauft (kg)', 'Fläche (ha)', 'Mostgewicht (°KMW)', 'Mostgewicht (°Oe)', 'Block'])
+      'Menge (kg)', 'davon als Trauben verkauft (kg)', 'Fläche (ha)', 'Mostgewicht (°KMW)', 'Mostgewicht (°Oe)', 'Brix (°Bx)', 'Block'])   // KAN-488: Brix nach °Oe
     assert.ok(!koepfe.some(k => /\(hl\)/.test(k)))
     const z = m.ernteFormular(MUSTER, VERKAUF, 5.6).zeilen.find(z => z.kuerzel === 'GV' && z.stufeKuerzel === 'LDW')
     assert.deepEqual(m.SPALTEN_ERNTE_FORMULAR.slice(0, 9).map(s => s.wert(z)), ['Grüner Veltliner', 'GV', 'Landwein', 'LDW', 3000, 1000, 4000, 5333, 1333])

@@ -14,6 +14,7 @@ import { bkiFarbe, bkiRebsorteKuerzel } from '@/lib/wein/bki_kuerzel'
 import { mischen } from '@/lib/wein/mostgewicht'
 import { katalogQualitaet } from '@/lib/katalog/bki'
 import { qualitaetLabel } from '@/lib/wein/qualitaet'
+import { BRIX_KOPF, brixZuKmw } from './mostgewicht_export'
 
 /** Liter Wein je kg Trauben laut Formular („kg × 0,75 = Liter“) – Vorgabe BKI, nicht je Betrieb änderbar */
 export const LITER_JE_KG = 0.75
@@ -207,8 +208,10 @@ export const SPALTEN_ERNTE_FORMULAR: CsvSpalte<FormularZeile>[] = [
   { kopf: 'Menge (kg)', typ: 'dezimal', stellen: STELLEN.kg, wert: z => z.mengeKg },
   { kopf: 'davon als Trauben verkauft (kg)', typ: 'dezimal', stellen: STELLEN.kg, wert: z => z.verkauftKg },
   { kopf: 'Fläche (ha)', typ: 'dezimal', stellen: STELLEN.ha, wert: z => z.flaecheHa },
-  // KAN-364: Mittelwerte je Zeile – nur °KMW und °Oe, ohne „gemessen in“
+  // KAN-364: Mittelwerte je Zeile – nur °KMW, °Oe und Brix, ohne „gemessen in“
   { kopf: 'Mostgewicht (°KMW)', typ: 'dezimal', stellen: STELLEN.kmw, wert: z => z.kmw },
   { kopf: 'Mostgewicht (°Oe)', typ: 'dezimal', stellen: STELLEN.oechsle, wert: z => z.oechsle },
+  // KAN-488: Brix zum Mittelwert – aus dem °KMW des Mittels (°KMW ÷ 0,85), nie aus Brix gemittelt
+  { kopf: BRIX_KOPF, typ: 'dezimal', stellen: STELLEN.brix, wert: z => brixZuKmw(z.kmw) },
   { kopf: 'Block', typ: 'text', wert: z => (z.block === 'wein' ? 'Wein ohne Sorte und Jahrgang' : 'Rebsorten-, Land-, Qualitäts- und Prädikatswein') },
 ]

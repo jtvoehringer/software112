@@ -19,6 +19,7 @@ const mg = hooksMoeglich ? await laden('lib/behoerden/mostgewicht_export.ts') : 
 const csv = hooksMoeglich ? await laden('lib/csv/index.ts') : null
 const ernte = hooksMoeglich ? await laden('lib/behoerden/erntemeldung.ts') : null
 const tv = hooksMoeglich ? await laden('lib/behoerden/traubenverkauf.ts') : null
+const formular = hooksMoeglich ? await laden('lib/behoerden/erntemeldungFormular.ts') : null
 
 const zellen = text => text.replace(/^﻿/, '').split('\r\n').filter(Boolean).map(z => z.split(';'))
 
@@ -66,7 +67,8 @@ describe('KAN-488 Brix-Spalte der Meldungen', nurMitHooks, () => {
   })
 
   test('Spaltenlisten: Brix nach °Oe in Lesedaten, Erntemeldung und Traubenverkauf-Liste', () => {
-    for (const [name, spalten] of [['Lesedaten', ernte.SPALTEN_LESEDATEN], ['Erntemeldung', ernte.SPALTEN_ERNTEMELDUNG], ['Traubenverkauf', tv.SPALTEN_TRAUBENVERKAUF_LISTE]]) {
+    // „Erntemeldung-Formular“ ist die Liste, die die CSV der Erntemeldung tatsächlich ausgibt (Register, KAN-472) – Abnahme 01.12.2026
+    for (const [name, spalten] of [['Lesedaten', ernte.SPALTEN_LESEDATEN], ['Erntemeldung', ernte.SPALTEN_ERNTEMELDUNG], ['Erntemeldung-Formular', formular.SPALTEN_ERNTE_FORMULAR], ['Traubenverkauf', tv.SPALTEN_TRAUBENVERKAUF_LISTE]]) {
       const koepfe = spalten.map(s => s.kopf)
       const i = koepfe.indexOf('Mostgewicht (°Oe)')
       assert.ok(i > 0, name)
@@ -79,6 +81,10 @@ describe('KAN-488 Brix-Spalte der Meldungen', nurMitHooks, () => {
     const brix = ernte.SPALTEN_ERNTEMELDUNG.find(s => s.kopf === 'Brix (°Bx)')
     assert.equal(brix.wert({ kmw: 19, oechsle: 94.2 }), 22.4)
     assert.equal(brix.wert({ kmw: null, oechsle: null }), null)
+    const brixFormular = formular.SPALTEN_ERNTE_FORMULAR.find(s => s.kopf === 'Brix (°Bx)')
+    assert.equal(brixFormular.wert({ kmw: 17, oechsle: 83.5 }), 20)
+    assert.equal(brixFormular.wert({ kmw: null, oechsle: null }), null)
+    assert.match(quelle('src/lib/behoerden/register/ernte.ts'), /erntemeldung: definiereMeldung\([\s\S]*?spalten: SPALTEN_ERNTE_FORMULAR,/)
   })
 })
 

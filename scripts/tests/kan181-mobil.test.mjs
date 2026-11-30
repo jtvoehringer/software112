@@ -51,7 +51,7 @@ describe('Lese erfassen', () => {
     // KAN-394 Nachtrag 3: Lesedaten-Tabelle erst ab lg, darunter Karten
     assert.match(c, /<div className="lg:hidden print:hidden space-y-2">/)
     assert.match(c, /hidden lg:block print:block border border-s112-border rounded-xl overflow-x-auto/)
-    assert.match(quelle('src/components/wein/MostgewichtEingabe.tsx'), /text-base sm:text-sm tabular-nums/)
+    assert.match(quelle('src/components/wein/MostgewichtEingabe.tsx'), /text-base sm:text-sm text-right tabular-nums/)
   })
 })
 
