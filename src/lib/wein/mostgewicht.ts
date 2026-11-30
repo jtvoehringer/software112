@@ -369,3 +369,90 @@ export function format(
   const oe = `${m.einheit === 'oechsle' ? '' : '≈ '}${formatOechsle(m.oechsle)} °Oe`
   return (bevorzugt ?? m.einheit) === 'oechsle' ? `${oe} · ${kmw}` : `${kmw} · ${oe}`
 }
+
+// ── Brix (KAN-488, 30.11.2026) ──────────────────────────────────────────────
+// Dritte gemessene Einheit. Entscheidung Jörgen 30.11.2026 (Quelle im Ticket): °Oe = 4,25 × Brix.
+// Gemessen in Brix (≤ 1 Stelle, 0–80 °Bx): °Oe kaufmännisch auf 0,1, °KMW daraus wie bei jeder
+// Öchsle-Messung (Variante B) – die Stufe kommt weiter nur aus °KMW. Umgekehrt ist Brix = °Oe ÷ 4,25
+// auf 0,1 ein umgerechneter Wert („≈“). Ein Brix-Messwert lässt sich aus seinem °Oe exakt
+// zurückrechnen (0,1 °Bx = 0,425 °Oe, der Rundungsfehler von 0,05 °Oe reicht nie bis zum nächsten
+// Zehntel). °KMW ↔ °Oe bleibt die BKI-Formel; der Faktor 4,86 derselben Quelle wird nicht verwendet.
+// Gleichlauf mit der Datenbank: s112_oechsle_aus_brix, s112_brix_aus_oechsle (Golden-Tabelle
+// scripts/tests/golden/mostgewicht_brix_golden.csv). Gerechnet wird in ganzen Zehnteln (exakt wie numeric).
+
+export const BRIX_ZEICHEN = '°Bx'
+export const BRIX_STELLEN = 1
+/** Eingabebereich wie der CHECK der Migration (<tabelle>_brix_bereich_check); 80 °Bx = 340,0 °Oe */
+export const BRIX_MAX = 80
+export const OECHSLE_JE_BRIX = 4.25
+
+/** Ein in Brix gemessenes Mostgewicht mit den daraus gerechneten Werten */
+export interface BrixMessung {
+  /** °Bx auf 0,1 – der Messwert */
+  brix: number
+  /** °Oe auf 0,1 = 4,25 × Brix */
+  oechsle: number
+  /** °KMW auf 0,01 aus °Oe (Variante B) – bestimmt die Stufe */
+  kmw: number
+}
+
+/** °Oe-Zehntel zu Brix-Zehnteln t ≥ 0: round(t × 4,25), halbe aufwärts – in ganzen Zahlen */
+function oeZehntelAusBrixZehntel(t: number): number {
+  const x = t * 425 + 50
+  return (x - (x % 100)) / 100
+}
+
+/** Brix-Zehntel zu °Oe-Zehnteln z ≥ 0: round(z ÷ 4,25) – in ganzen Zahlen (einen Gleichstand gibt es nicht) */
+function brixZehntelAusOeZehntel(z: number): number {
+  const x = z * 200 + 425
+  return (x - (x % 850)) / 850
+}
+
+/** °Oe (auf 0,1) aus Brix: 4,25 × Brix. Brix wird vorher kaufmännisch auf 0,1 gerundet. */
+export function oechsleAusBrix(brix: number): number {
+  if (typeof brix !== 'number' || !Number.isFinite(brix) || brix < 0) throw new RangeError(`Brix ist keine gültige Zahl ≥ 0: ${String(brix)}`)
+  return oeZehntelAusBrixZehntel(einheiten(brix, BRIX_STELLEN)) / 10
+}
+
+/** Brix (auf 0,1) aus °Oe: °Oe ÷ 4,25 – ein umgerechneter Wert, außer das Mostgewicht wurde in Brix gemessen */
+export function brixAusOechsle(oechsle: number): number {
+  if (typeof oechsle !== 'number' || !Number.isFinite(oechsle) || oechsle < 0) throw new RangeError(`°Oe ist keine gültige Zahl ≥ 0: ${String(oechsle)}`)
+  return brixZehntelAusOeZehntel(einheiten(oechsle, OECHSLE_STELLEN)) / 10
+}
+
+/**
+ * Alle drei Werte zu einem Brix-Messwert. null/undefined → null. Keine endliche Zahl, negativ oder
+ * über 80 °Bx → RangeError (Eingaben vorher mit parseBrix() prüfen). Die Stufe nur aus `.kmw`.
+ */
+export function ausBrix(wert: number | null | undefined): BrixMessung | null {
+  if (wert == null) return null
+  if (typeof wert !== 'number' || !Number.isFinite(wert)) throw new RangeError(`Brix ist keine gültige Zahl: ${String(wert)}`)
+  const t = einheiten(wert, BRIX_STELLEN)
+  if (wert < 0 || t > BRIX_MAX * 10) throw new RangeError(`Mostgewicht außerhalb 0–${BRIX_MAX} ${BRIX_ZEICHEN}: ${wert}`)
+  const z = oeZehntelAusBrixZehntel(t)
+  return { brix: t / 10, oechsle: z / 10, kmw: kmwHundertstelVarianteB(z) / 100 }
+}
+
+/**
+ * Prüft eine Texteingabe in Brix: Komma oder Punkt, höchstens 1 Nachkommastelle (Nullen am Ende
+ * zählen nicht), Bereich 0–80 °Bx. Leer = null.
+ */
+export function parseBrix(text: string | null | undefined): MostgewichtParseErgebnis {
+  const s = String(text ?? '').trim()
+  if (s === '') return { ok: true, wert: null }
+  if (/^[-−]/.test(s)) return { ok: false, fehler: 'Das Mostgewicht darf nicht negativ sein.' }
+  const m = /^(\d*)(?:[.,](\d*))?$/.exec(s)
+  if (!m || (m[1] === '' && (m[2] ?? '') === '')) {
+    return { ok: false, fehler: `Bitte gib das Mostgewicht als Zahl in ${BRIX_ZEICHEN} ein (z. B. 20,5).` }
+  }
+  const nachkomma = (m[2] ?? '').replace(/0+$/, '')
+  if (nachkomma.length > BRIX_STELLEN) return { ok: false, fehler: `${BRIX_ZEICHEN} bitte mit höchstens einer Nachkommastelle eingeben (z. B. 20,5).` }
+  const wert = Number(`${m[1] || '0'}.${nachkomma || '0'}`)
+  if (!Number.isFinite(wert) || wert > BRIX_MAX) return { ok: false, fehler: `Das Mostgewicht muss zwischen 0 und ${BRIX_MAX} ${BRIX_ZEICHEN} liegen.` }
+  return { ok: true, wert }
+}
+
+/** Brix als Text mit genau einer Nachkommastelle und Dezimalkomma (20 → „20,0“) */
+export function formatBrix(brix: number): string {
+  return runden(brix, BRIX_STELLEN).toFixed(BRIX_STELLEN).replace('.', ',')
+}

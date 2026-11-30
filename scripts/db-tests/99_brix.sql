@@ -1,0 +1,133 @@
+-- @bereich: Mostgewicht – Brix als dritte gemessene Einheit (KAN-488 Teil 1)
+-- @ziel: Eine Brix-Messung füllt °Oe (= 4,25 × Brix) und °KMW (aus °Oe wie bei jeder Öchsle-Messung); eine Messung in
+-- @ziel: °KMW oder °Oe lässt die Brix-Spalte leer. Der Wechsel der Einheit, das Löschen und die Kopie der Kellerkette
+-- @ziel: (Einheit brix mit °Oe, ohne Brix) bleiben stimmig. Außerhalb 0–80 °Bx lehnt die Datenbank ab. Alle acht
+-- @ziel: Tabellen mit Abgleich tragen Spalte, CHECK und Trigger mit vier Spalten; die Einheit brix ist überall erlaubt.
+-- @mutation ohne_bereich: CHECK weinausbau_brix_bereich_check fehlt | rot: (brix_ueber_80|brix_negativ|brix_bereich_checks)
+-- @mutation ohne_brix_zweig: s112_oechsle_aus_brix rechnet mit Faktor 4 | rot: (insert_nur_brix|update_nur_brix|app_brix_mit_einheit)
+--
+-- software:112 – SQL-Testsuite gegen Staging, Datei 99 (Stand 30.11.2026, KAN-488). Alles zurückgerollt.
+
+DO $test$
+DECLARE
+  c_datei constant text := '99_brix';
+  c_aus   constant text := 'SELECT concat_ws(''/'', kmw, oechsle, mostgewicht_einheit, coalesce(brix::text, ''-'')) FROM public.weinausbau WHERE id = %L';
+  v_t0    timestamptz;
+  v_erg   text[] := '{}';
+  v_a     jsonb;
+  v_b     uuid;
+  v_bw    uuid;
+  v_c1    uuid;
+  v_c2    uuid;
+  v_c3    uuid;
+  v_txt   text;
+  v_n     integer;
+BEGIN
+  PERFORM pg_temp.s112_nur_staging();
+  v_t0 := clock_timestamp();
+
+  v_a := pg_temp.s112_aufbau();
+  v_b := (v_a ->> 'b')::uuid;
+  v_bw := (v_a ->> 'b_w')::uuid;
+
+  PERFORM pg_temp.s112_mutiere('ohne_brix_zweig',
+    $m$CREATE OR REPLACE FUNCTION public.s112_oechsle_aus_brix(p_brix numeric) RETURNS numeric LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT
+       SET search_path = public AS $f$ SELECT round(round(p_brix, 1) * 4, 1) $f$$m$);
+  PERFORM pg_temp.s112_mutiere('ohne_bereich',
+    $m$ALTER TABLE public.weinausbau DROP CONSTRAINT weinausbau_brix_bereich_check$m$);
+
+  -- ── 1. Katalog: Spalte, CHECKs, Trigger, Rechte ─────────────────────────────────────────────────────────────
+  SELECT count(*) INTO v_n FROM information_schema.columns
+   WHERE table_schema = 'public' AND column_name = 'brix' AND data_type = 'numeric' AND numeric_precision = 4 AND numeric_scale = 1
+     AND table_name IN ('ernte_parzellen', 'pressung_weingaerten', 'pressungen', 'reifemessungen', 'traubenverkauf', 'weinanalysen', 'weinausbau', 'zukauf_posten');
+  v_erg := v_erg || pg_temp.s112_erwarte('brix_spalten', v_n, 8);
+  SELECT count(*) INTO v_n FROM pg_constraint c
+   WHERE c.connamespace = 'public'::regnamespace AND c.contype = 'c' AND c.conname LIKE '%\_brix\_bereich\_check' AND pg_get_constraintdef(c.oid) LIKE '%<= (80)::numeric%';
+  v_erg := v_erg || pg_temp.s112_erwarte('brix_bereich_checks', v_n, 8);
+  SELECT count(*) INTO v_n FROM pg_constraint c
+   WHERE c.connamespace = 'public'::regnamespace AND c.contype = 'c' AND pg_get_constraintdef(c.oid) LIKE '%ARRAY[''kmw''::text, ''oechsle''::text, ''brix''::text]%';
+  v_erg := v_erg || pg_temp.s112_erwarte('einheit_checks_mit_brix', v_n, 12);
+  SELECT count(*) INTO v_n FROM pg_constraint c
+   WHERE c.connamespace = 'public'::regnamespace AND c.contype = 'c' AND pg_get_constraintdef(c.oid) LIKE '%ARRAY[''kmw''::text, ''oechsle''::text]%';
+  v_erg := v_erg || pg_temp.s112_erwarte('einheit_checks_ohne_brix', v_n, 0);
+  SELECT count(*) INTO v_n FROM pg_trigger t JOIN pg_proc f ON f.oid = t.tgfoid
+   WHERE f.proname = 's112_mostgewicht_abgleichen' AND NOT t.tgisinternal AND t.tgname = 'b_mostgewicht' AND t.tgnargs = 4
+     AND pg_get_triggerdef(t.oid) LIKE '%mostgewicht_einheit, brix ON%';
+  v_erg := v_erg || pg_temp.s112_erwarte('trigger_mit_brix', v_n, 8);
+  SELECT count(*) INTO v_n FROM pg_trigger t JOIN pg_proc f ON f.oid = t.tgfoid
+   WHERE f.proname = 's112_mostgewicht_abgleichen' AND NOT t.tgisinternal AND t.tgnargs <> 4;
+  v_erg := v_erg || pg_temp.s112_erwarte('trigger_ohne_brix', v_n, 0);
+  v_erg := v_erg || pg_temp.s112_erwarte('anon_darf_nicht',
+    has_function_privilege('anon', 'public.s112_oechsle_aus_brix(numeric)', 'EXECUTE') OR has_function_privilege('anon', 'public.s112_brix_aus_oechsle(numeric)', 'EXECUTE'), false);
+  v_erg := v_erg || pg_temp.s112_erwarte('authenticated_darf',   -- der Abgleich läuft mit den Rechten des Schreibenden
+    has_function_privilege('authenticated', 'public.s112_oechsle_aus_brix(numeric)', 'EXECUTE') AND has_function_privilege('authenticated', 'public.s112_brix_aus_oechsle(numeric)', 'EXECUTE'), true);
+
+  -- ── 2. Umrechnung ───────────────────────────────────────────────────────────────────────────────────────────
+  v_erg := v_erg || pg_temp.s112_erwarte('formel',
+    concat_ws('/', public.s112_oechsle_aus_brix(20), public.s112_oechsle_aus_brix(0.2), public.s112_oechsle_aus_brix(80), public.s112_brix_aus_oechsle(83.5), public.s112_oechsle_aus_brix(-1), public.s112_oechsle_aus_brix(NULL)),
+    '85.0/0.9/340.0/19.6');
+  SELECT count(*) INTO v_n FROM generate_series(0, 800) g WHERE public.s112_brix_aus_oechsle(public.s112_oechsle_aus_brix(g / 10.0)) <> g / 10.0;
+  v_erg := v_erg || pg_temp.s112_erwarte('rueckweg_exakt', v_n, 0);
+  -- Gleichlauf mit dem Rechenkern der App (md5 wie in scripts/tests/kan488-brix.test.mjs)
+  v_erg := v_erg || pg_temp.s112_erwarte('gleichlauf_brix',
+    (SELECT md5(string_agg((n / 10.0)::numeric(4,1)::text || ';' || public.s112_oechsle_aus_brix(n / 10.0)::numeric(5,1)::text || ';'
+                           || public.s112_kmw_aus_oechsle(public.s112_oechsle_aus_brix(n / 10.0))::numeric(5,2)::text || E'\n', '' ORDER BY n))
+       FROM generate_series(0, 800) n), 'd92b7f7188f8cbdd96c8b458e3bb9d15');
+  v_erg := v_erg || pg_temp.s112_erwarte('gleichlauf_oechsle',
+    (SELECT md5(string_agg((n / 10.0)::numeric(5,1)::text || ';' || public.s112_brix_aus_oechsle(n / 10.0)::numeric(4,1)::text || E'\n', '' ORDER BY n))
+       FROM generate_series(0, 3500) n), 'f94e3aa5bb696806fe54e1efc102c36f');
+
+  -- ── 3. Abgleich an einer Charge ─────────────────────────────────────────────────────────────────────────────
+  PERFORM pg_temp.s112_als_postgres();
+  v_c1 := (pg_temp.s112_beispiel('weinausbau', v_b, v_bw, jsonb_build_object('brix', 20)) ->> 'id')::uuid;
+  EXECUTE format(c_aus, v_c1) INTO v_txt;
+  v_erg := v_erg || pg_temp.s112_erwarte('insert_nur_brix', v_txt, '17.28/85.0/brix/20.0');
+  v_c2 := (pg_temp.s112_beispiel('weinausbau', v_b, v_bw, jsonb_build_object('kmw', 17)) ->> 'id')::uuid;
+  EXECUTE format(c_aus, v_c2) INTO v_txt;
+  v_erg := v_erg || pg_temp.s112_erwarte('insert_nur_kmw_ohne_brix', v_txt, '17.00/83.5/kmw/-');
+  -- Kopie der Kellerkette: Einheit brix mit °KMW und °Oe, ohne Brix → der Messwert wird zurückgerechnet
+  v_c3 := (pg_temp.s112_beispiel('weinausbau', v_b, v_bw, jsonb_build_object('kmw', 17.36, 'oechsle', 85.4, 'mostgewicht_einheit', 'brix')) ->> 'id')::uuid;
+  EXECUTE format(c_aus, v_c3) INTO v_txt;
+  v_erg := v_erg || pg_temp.s112_erwarte('kopie_brix_ohne_messwert', v_txt, '17.36/85.4/brix/20.1');
+
+  UPDATE public.weinausbau SET brix = 22 WHERE id = v_c2;
+  EXECUTE format(c_aus, v_c2) INTO v_txt;
+  v_erg := v_erg || pg_temp.s112_erwarte('update_nur_brix', v_txt, '18.87/93.5/brix/22.0');
+  UPDATE public.weinausbau SET kmw = 18 WHERE id = v_c2;
+  EXECUTE format(c_aus, v_c2) INTO v_txt;
+  v_erg := v_erg || pg_temp.s112_erwarte('update_nur_kmw_leert_brix', v_txt, '18.00/88.8/kmw/-');
+  UPDATE public.weinausbau SET oechsle = 90 WHERE id = v_c1;
+  EXECUTE format(c_aus, v_c1) INTO v_txt;
+  v_erg := v_erg || pg_temp.s112_erwarte('update_nur_oechsle_leert_brix', v_txt, '18.22/90.0/oechsle/-');
+  -- so schreibt die App: Messwert und Einheit, die anderen Spalten leer
+  UPDATE public.weinausbau SET brix = 19.5, mostgewicht_einheit = 'brix', kmw = NULL, oechsle = NULL WHERE id = v_c1;
+  EXECUTE format(c_aus, v_c1) INTO v_txt;
+  v_erg := v_erg || pg_temp.s112_erwarte('app_brix_mit_einheit', v_txt, '16.88/82.9/brix/19.5');
+  UPDATE public.weinausbau SET brix = NULL WHERE id = v_c3;
+  EXECUTE format(c_aus, v_c3) INTO v_txt;
+  v_erg := v_erg || pg_temp.s112_erwarte('nur_brix_leer_haelt_oechsle', v_txt, '17.36/85.4/oechsle/-');
+  UPDATE public.weinausbau SET kmw = NULL, oechsle = NULL, brix = NULL WHERE id = v_c1;
+  EXECUTE format(c_aus, v_c1) INTO v_txt;
+  v_erg := v_erg || pg_temp.s112_erwarte('alles_leer', v_txt, 'kmw/-');
+
+  -- ── 4. Grenzen ──────────────────────────────────────────────────────────────────────────────────────────────
+  v_erg := v_erg || pg_temp.s112_erwarte('brix_ueber_80',
+    split_part(pg_temp.s112_fehlertext(format('UPDATE public.weinausbau SET brix = 80.1 WHERE id = %L', v_c1)), ':', 1), '23514');
+  v_erg := v_erg || pg_temp.s112_erwarte('brix_negativ',
+    split_part(pg_temp.s112_fehlertext(format('UPDATE public.weinausbau SET brix = -0.1 WHERE id = %L', v_c1)), ':', 1), '23514');
+  v_erg := v_erg || pg_temp.s112_erwarte('brix_80_erlaubt',
+    pg_temp.s112_fehlertext(format('UPDATE public.weinausbau SET brix = 80 WHERE id = %L', v_c1)), 'ok');
+  v_erg := v_erg || pg_temp.s112_erwarte('einheit_unbekannt',
+    split_part(pg_temp.s112_fehlertext(format('UPDATE public.weinausbau SET mostgewicht_einheit = %L WHERE id = %L', 'babo', v_c2)), ':', 1), '23514');
+  -- die bevorzugte Einheit des Betriebs kennt Brix
+  v_erg := v_erg || pg_temp.s112_erwarte('einstellung_brix',
+    pg_temp.s112_fehlertext(format('UPDATE public.tenant_einstellungen SET mostgewicht_einheit = %L WHERE tenant_id = %L', 'brix', v_b)), 'ok');
+
+  -- ── 5. Als Mitarbeiter: der Abgleich läuft mit dessen Rechten ───────────────────────────────────────────────
+  PERFORM pg_temp.s112_als(v_bw);
+  v_erg := v_erg || pg_temp.s112_erwarte('als_mitarbeiter',
+    pg_temp.s112_versuch(format('UPDATE public.weinausbau SET brix = 21, mostgewicht_einheit = %L, kmw = NULL, oechsle = NULL WHERE id = %L', 'brix', v_c2)), 'k1');
+  -- (s112_versuch rollt den Versuch zurück – k1 heißt: eine Zeile geändert, der Abgleich lief ohne Rechtefehler)
+
+  PERFORM pg_temp.s112_ende(c_datei, v_erg, v_t0, 27);
+END $test$;
