@@ -11,14 +11,14 @@
 //     ergibt als der gespeicherte °KMW – nach Entscheidung 8 eine reine Absicherung (z. B. Zeilen,
 //     deren °KMW und °Oe vor Migration A nicht zusammenpassen).
 // Brix (KAN-488 Teil 3, Entscheidung Jörgen 30.11.2026 – Frage 5 = B): Meldungen haben zusätzlich die Spalte
-// „Brix (°Bx)“ nach °Oe – der Messwert, wenn in Brix gemessen wurde, sonst aus °Oe umgerechnet (°Oe ÷ 4,25, 1 Stelle);
+// „Brix (°Bx)“ nach °Oe – der Messwert, wenn in Brix gemessen wurde, sonst aus °KMW umgerechnet (°KMW ÷ 0,85, 1 Stelle);
 // „gemessen in“ kennt „°Bx“. Ausnahmen wie bisher: BKI-EDV-Liste und TB-Formblatt (nur °KMW).
 // Texte statt Spalten (Weinbuch, Details einer Lese): mostgewichtWeinbuchText(); die drei Spalten einer Meldung:
 // mostgewichtCsvSpalten() (KAN-131).
 // Isomorph, ohne Server-/Next-Importe (scripts/tests/ernte.test.mjs lädt die Datei direkt).
 
 import {
-  abrunden, ausMessung, brixAusOechsle, brixVon, EINHEIT_ZEICHEN, format as formatMostgewicht, formatKmw, formatOechsle, runden, wertText,
+  abrunden, ausMessung, brixAusKmw, brixVon, EINHEIT_ZEICHEN, format as formatMostgewicht, formatKmw, formatOechsle, runden, wertText,
   BRIX_STELLEN, KMW_STELLEN, OECHSLE_STELLEN, type MostgewichtEinheit,
 } from '@/lib/wein/mostgewicht'
 import { mostgewichtAusGespeichert, type GespeichertesMostgewicht } from '@/lib/wein/mostgewichtFormular'
@@ -31,7 +31,7 @@ export type MostgewichtExport = {
   kmw: number | null
   /** °Oe mit einer Stelle */
   oechsle: number | null
-  /** Brix mit einer Stelle – der Messwert (Einheit 'brix'), sonst aus °Oe umgerechnet (KAN-488) */
+  /** Brix mit einer Stelle – der Messwert (Einheit 'brix'), sonst aus °KMW umgerechnet (KAN-488) */
   brix: number | null
   /** gemessene Einheit ('kmw' | 'oechsle' | 'brix'), ohne Mostgewicht null */
   einheit: MostgewichtEinheit | null
@@ -41,11 +41,11 @@ export type MostgewichtExport = {
 
 const LEER: MostgewichtExport = { kmw: null, oechsle: null, brix: null, einheit: null, stufenHinweis: null }
 
-/** Brix (1 Stelle) zu einem °Oe-Wert – für Spalten mit Mittelwerten (AMA-Erntemeldung); ohne °Oe bzw. außerhalb
+/** Brix (1 Stelle) zu einem °KMW-Wert – für Spalten mit Mittelwerten (AMA-Erntemeldung); ohne °KMW bzw. außerhalb
  *  des Bereichs null */
-export function brixZuOechsle(oechsle: number | null | undefined): number | null {
-  if (oechsle === null || oechsle === undefined || !Number.isFinite(oechsle) || oechsle < 0) return null
-  return runden(brixAusOechsle(oechsle), BRIX_STELLEN)
+export function brixZuKmw(kmw: number | null | undefined): number | null {
+  if (kmw === null || kmw === undefined || !Number.isFinite(kmw) || kmw < 0) return null
+  return runden(brixAusKmw(kmw), BRIX_STELLEN)
 }
 
 /** Mostgewicht einer Zeile für den Export (siehe Dateikopf). `kmwStellen`: 2 = verlustfrei
@@ -99,7 +99,7 @@ export const BRIX_KOPF = 'Brix (°Bx)'
 
 /** KAN-131/KAN-488: die Spalten „Mostgewicht (°KMW)“, „Mostgewicht (°Oe)“, „Brix (°Bx)“ und „Mostgewicht gemessen in“
  *  einer Meldung – °KMW vor °Oe, °KMW auf `kmwStellen` abgerundet, °Oe und Brix mit einer Stelle (KAN-128,
- *  Entscheidungen 8 und 9; Brix = Messwert bzw. °Oe ÷ 4,25) */
+ *  Entscheidungen 8 und 9; Brix = Messwert bzw. °KMW ÷ 0,85) */
 export function mostgewichtCsvSpalten<Z>(lies: (z: Z) => GespeichertesMostgewicht | null | undefined, kmwStellen: 1 | 2): CsvSpalte<Z>[] {
   const mg = (z: Z) => mostgewichtFuerExport(lies(z), kmwStellen)
   return [

@@ -25,7 +25,7 @@ import { qualitaetLabel } from '@/lib/wein/qualitaet'
 import { erntemeldungRahmen, leseTitel } from '@/lib/wein/lesen'
 import { MeldungsFehler } from './typen'
 import { Hinweise, datumAT, kuerzelWarnungen, textOderNull, zahlOderNull } from './ernte_hilfen'
-import { BRIX_KOPF, brixZuOechsle, gemessenInText, mostgewichtFuerExport, type MostgewichtExport } from './mostgewicht_export'
+import { BRIX_KOPF, brixZuKmw, gemessenInText, mostgewichtFuerExport, type MostgewichtExport } from './mostgewicht_export'
 import { ohneStornierte } from './traubenverkauf'
 import { gstImJahr } from '../wein/grundstueckAktiv'
 import { ernteNummer } from '../kellerbuch/chargeErnten'
@@ -796,8 +796,8 @@ export const SPALTEN_ERNTEMELDUNG: CsvSpalte<ErnteZeile>[] = [
   // weil es mengengewichtete Mittelwerte je Sorte sind (gemessen wurde je Lese, teils in verschiedenen Einheiten)
   { kopf: 'Mostgewicht (°KMW)', typ: 'dezimal', stellen: STELLEN.kmw, wert: z => z.kmw },
   { kopf: 'Mostgewicht (°Oe)', typ: 'dezimal', stellen: STELLEN.oechsle, wert: z => z.oechsle },
-  // KAN-488: Brix zum Mittelwert – aus dem °Oe des Mittels umgerechnet (°Oe ÷ 4,25), nie aus Brix gemittelt
-  { kopf: BRIX_KOPF, typ: 'dezimal', stellen: STELLEN.brix, wert: z => brixZuOechsle(z.oechsle) },
+  // KAN-488: Brix zum Mittelwert – aus dem °KMW des Mittels umgerechnet (°KMW ÷ 0,85), nie aus Brix gemittelt
+  { kopf: BRIX_KOPF, typ: 'dezimal', stellen: STELLEN.brix, wert: z => brixZuKmw(z.kmw) },
   { kopf: 'Qualitätsstufe', typ: 'text', wert: z => (z.qualitaetsstufe ? qualitaetLabel(z.qualitaetsstufe) : null) },
   { kopf: 'Ertrag (kg/ha)', typ: 'ganzzahl', wert: z => z.ertragKgHa },
   { kopf: 'Höchstertrag (kg/ha)', typ: 'ganzzahl', wert: z => z.hoechstertragKgHa },

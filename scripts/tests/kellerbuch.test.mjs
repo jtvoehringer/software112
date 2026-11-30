@@ -690,7 +690,7 @@ describe('rueckverfolgung', () => {
     const [a, b, c, d] = z
     assert.deepEqual(a.slice(0, 9), ['Cuvée Rot', 'L-26-02', '04023/26', '01.03.2026', '2024', 'Cuvée', '', '1000', '750'])   // KAN-89: „Cuvée“ ohne amtliches Kürzel
     assert.deepEqual(a.slice(9, 17), ['ZW 2024', '2024', '450,00', '60,0', 'Pressung', '30.09.2024', '700,00', 'Ried Hochrain'])
-    assert.deepEqual(a.slice(17, 27), ['04023', '1234/5', 'Zweigelt', 'ZW', '600', '29.09.2024', '19,25', '95,5', '22,5', '°KMW'])   // °KMW verlustfrei (2 Stellen), °Oe gerechnet
+    assert.deepEqual(a.slice(17, 27), ['04023', '1234/5', 'Zweigelt', 'ZW', '600', '29.09.2024', '19,25', '95,5', '22,6', '°KMW'])   // °KMW verlustfrei (2 Stellen), °Oe gerechnet
     // Fensterbeginn immer 01.01. des Jahrgangs (Spalte „Behandlungen ab“), kein Hinweis dazu
     assert.deepEqual(a.slice(27), ['01.01.2024', '29.09.2024', '1', '12.09.2024 Cuprozin', '', '', '2024/1-03'])   // KAN-477: Ernte-Nr. am Ende
     assert.deepEqual([b[16], b[17], b[18]], ['Ried Au', '', ''])
@@ -722,7 +722,7 @@ describe('blend-protokoll', () => {
     const [k, a, b] = zellen(csv.csvText(blend.blendZeilen(kopf, komp), blend.SPALTEN_BLEND))
     assert.equal(k.length, 21)   // KAN-131: °KMW, °Oe, gemessen in; KAN-488: Brix
     assert.deepEqual(k.slice(13, 17), ['Mostgewicht (°KMW)', 'Mostgewicht (°Oe)', 'Brix (°Bx)', 'Mostgewicht gemessen in'])
-    assert.deepEqual(a, ['Füllung', 'Cuvée Rot', 'N 77/26', 'L-26-02', 'Ried Hochrain · GST 1234/5', 'Pressung', 'Zweigelt', 'ZW', '2024', 'Ried Hochrain', '04023', '1234/5', '29.09.2024', '19,25', '95,5', '22,5', '°KMW', '', '66,7', '750,00', '500,25'])
+    assert.deepEqual(a, ['Füllung', 'Cuvée Rot', 'N 77/26', 'L-26-02', 'Ried Hochrain · GST 1234/5', 'Pressung', 'Zweigelt', 'ZW', '2024', 'Ried Hochrain', '04023', '1234/5', '29.09.2024', '19,25', '95,5', '22,6', '°KMW', '', '66,7', '750,00', '500,25'])
     assert.deepEqual([b[4], b[5], b[17], b[18], b[20]], ['Zukauf – +Weinhandel Huber', 'Zukauf', "'+Weinhandel Huber", '33,3', '249,75'])
   })
   test('Parameter: genau eine Füllung oder Charge', async () => {

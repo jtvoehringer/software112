@@ -34,7 +34,7 @@ function zahlOderNull(v: unknown): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-/** Gemessene Einheit wie gespeichert ('brix' seit KAN-488: die Brix-Spalte der neuen Charge füllt der Trigger aus °Oe) */
+/** Gemessene Einheit wie gespeichert ('brix' seit KAN-488: die Brix-Spalte der neuen Charge füllt der Trigger aus °KMW) */
 function einheitAus(e: unknown): MostgewichtEinheit {
   return e === 'oechsle' || e === 'brix' ? e : 'kmw'
 }

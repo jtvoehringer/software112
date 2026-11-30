@@ -909,7 +909,7 @@ function BetriebTab({ tenant, settings }: { tenant: TenantDetail; settings: Tena
 const MOSTGEWICHT_EINHEIT_OPTS: { value: MostgewichtEinheit; label: string; text: string }[] = [
   { value: 'kmw',     label: '°KMW (Klosterneuburger Mostwaage)', text: 'Einheit des österreichischen Weingesetzes – Standard.' },
   { value: 'oechsle', label: '°Oe (Öchsle)',                      text: 'Wenn der Betrieb meist in Öchsle misst, z. B. mit Dichtemesser oder Öchsle-Refraktometer.' },
-  { value: 'brix',    label: '°Bx (Brix)',                        text: 'Wenn der Betrieb meist mit einem Brix-Refraktometer misst. Umrechnung: °Oe = 4,25 × Brix, °KMW daraus.' },
+  { value: 'brix',    label: '°Bx (Brix)',                        text: 'Wenn der Betrieb meist mit einem Brix-Refraktometer misst. Umrechnung nach Weingesetz: °KMW = 0,85 × Brix (20 °Bx = 17 °KMW), °Oe daraus.' },
 ]
 
 function KellerwirtschaftAbschnitt({ tenant, settings }: { tenant: TenantDetail; settings: TenantSettings }) {

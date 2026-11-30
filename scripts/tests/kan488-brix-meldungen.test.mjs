@@ -1,7 +1,7 @@
 // KAN-488 Teil 3 (30.11.2026): Brix in Meldungen, KI-Liste, Hilfetexten und Datenabgleich.
 // Entscheidung Jörgen 30.11.2026 (Frage 5 = B): Meldungen bekommen eine eigene Spalte „Brix (°Bx)“ nach °Oe –
-// der Messwert, wenn in Brix gemessen wurde, sonst aus °Oe umgerechnet (°Oe ÷ 4,25); „gemessen in“ kennt „°Bx“.
-// Die AMA-Erntemeldung (Mittelwerte je Sorte) rechnet Brix aus dem °Oe des Mittels, nie aus Brix-Werten.
+// der Messwert, wenn in Brix gemessen wurde, sonst aus °KMW umgerechnet (°KMW ÷ 0,85, Variante D); „gemessen in“
+// kennt „°Bx“. Die AMA-Erntemeldung (Mittelwerte je Sorte) rechnet Brix aus dem °KMW des Mittels, nie aus Brix-Werten.
 //
 // Aufruf:  npm run -s test:csv  (Node ≥ 22.15 wegen module.registerHooks)
 
@@ -24,44 +24,45 @@ const zellen = text => text.replace(/^﻿/, '').split('\r\n').filter(Boolean).ma
 
 describe('KAN-488 Brix-Spalte der Meldungen', nurMitHooks, () => {
   test('Brix gemessen: Messwert in der Brix-Spalte, „gemessen in“ °Bx, °KMW und °Oe daraus', () => {
-    // 20 °Bx = 85,0 °Oe = 17,28 °KMW (Abnahmebeispiel des Tickets)
+    // 20 °Bx = 17,00 °KMW = 83,5 °Oe (Abnahmebeispiel des Tickets)
     const [kopf, a, b] = zellen(csv.csvText([
-      { kmw: 17.28, oechsle: 85, einheit: 'brix' },                 // wie die App liest: ohne Brix-Spalte, exakt aus °Oe
-      { kmw: 17.68, oechsle: 87.1, einheit: 'brix', brix: 20.5 },   // mit Brix-Spalte
+      { kmw: 17, oechsle: 83.5, einheit: 'brix' },                  // wie die App liest: ohne Brix-Spalte, exakt aus °KMW
+      { kmw: 17.42, oechsle: 85.8, einheit: 'brix', brix: 20.5 },   // mit Brix-Spalte
     ], mg.mostgewichtCsvSpalten(z => z, 2)))
     assert.deepEqual(kopf, ['Mostgewicht (°KMW)', 'Mostgewicht (°Oe)', 'Brix (°Bx)', 'Mostgewicht gemessen in'])
-    assert.deepEqual(a, ['17,28', '85,0', '20,0', '°Bx'])
-    assert.deepEqual(b, ['17,68', '87,1', '20,5', '°Bx'])
+    assert.deepEqual(a, ['17,00', '83,5', '20,0', '°Bx'])
+    assert.deepEqual(b, ['17,42', '85,8', '20,5', '°Bx'])
   })
 
-  test('nicht in Brix gemessen: Brix aus °Oe umgerechnet (÷ 4,25, 1 Stelle), Einheit bleibt', () => {
+  test('nicht in Brix gemessen: Brix aus °KMW umgerechnet (÷ 0,85, 1 Stelle), Einheit bleibt', () => {
     const e = g => mg.mostgewichtFuerExport(g, 2)
-    assert.deepEqual([e({ kmw: 17.4, oechsle: 85.7, einheit: 'kmw' }).brix, e({ kmw: 17.4, oechsle: 85.7, einheit: 'kmw' }).einheit], [20.2, 'kmw'])
-    assert.deepEqual([e({ kmw: 17, oechsle: 83.5, einheit: 'oechsle' }).brix, e({ kmw: 17, oechsle: 83.5, einheit: 'oechsle' }).einheit], [19.6, 'oechsle'])
-    assert.equal(e({ kmw: 18.95, oechsle: null, einheit: null }).brix, 22.1)   // °Oe gerechnet (93,9) → 22,1
+    assert.deepEqual([e({ kmw: 17.4, oechsle: 85.7, einheit: 'kmw' }).brix, e({ kmw: 17.4, oechsle: 85.7, einheit: 'kmw' }).einheit], [20.5, 'kmw'])
+    assert.deepEqual([e({ kmw: 17, oechsle: 83.5, einheit: 'oechsle' }).brix, e({ kmw: 17, oechsle: 83.5, einheit: 'oechsle' }).einheit], [20, 'oechsle'])
+    assert.equal(e({ kmw: 18.95, oechsle: null, einheit: null }).brix, 22.3)
+    assert.equal(e({ kmw: null, oechsle: 84, einheit: 'oechsle' }).brix, 20.1)   // °KMW gerechnet (17,09) → 20,1
     assert.deepEqual(e(null), { kmw: null, oechsle: null, brix: null, einheit: null, stufenHinweis: null })
     assert.equal(mg.gemessenInText('brix'), '°Bx')
   })
 
-  test('1 Stelle (Transportbescheinigung, Traubenverkauf-Liste): °KMW abgerundet, Brix unverändert', () => {
-    const [, a] = zellen(csv.csvText([{ kmw: 17.28, oechsle: 85, einheit: 'brix' }], mg.mostgewichtCsvSpalten(z => z, 1)))
-    assert.deepEqual(a, ['17,2', '85,0', '20,0', '°Bx'])
+  test('1 Stelle (Transportbescheinigung, Traubenverkauf-Liste): °KMW abgerundet, Brix aus dem vollen °KMW', () => {
+    const [, a] = zellen(csv.csvText([{ kmw: 17.42, oechsle: 85.8, einheit: 'brix' }], mg.mostgewichtCsvSpalten(z => z, 1)))
+    assert.deepEqual(a, ['17,4', '85,8', '20,5', '°Bx'])
   })
 
   test('Stufenhinweis: Brix-Messung passt zum gespeicherten °KMW → keiner; Widerspruch → Hinweis mit °Bx', () => {
-    assert.equal(mg.mostgewichtFuerExport({ kmw: 17.28, oechsle: 85, einheit: 'brix' }, 1).stufenHinweis, null)
-    // 19,6 °Bx = 83,3 °Oe = 16,96 °KMW (Qualitätswein), gespeichert aber 17,00 °KMW (Kabinett)
-    const h = mg.mostgewichtFuerExport({ kmw: 17, oechsle: 83.3, einheit: 'brix', brix: 19.6 }, 2).stufenHinweis
-    assert.match(h, /gemessen in °Bx: exportiert 19,6 °Bx ergibt rechnerisch Qualitätswein/)
+    assert.equal(mg.mostgewichtFuerExport({ kmw: 17, oechsle: 83.5, einheit: 'brix' }, 1).stufenHinweis, null)
+    // 19,9 °Bx = 16,91 °KMW (Qualitätswein), gespeichert aber 17,00 °KMW (Kabinett)
+    const h = mg.mostgewichtFuerExport({ kmw: 17, oechsle: 83.5, einheit: 'brix', brix: 19.9 }, 2).stufenHinweis
+    assert.match(h, /gemessen in °Bx: exportiert 19,9 °Bx ergibt rechnerisch Qualitätswein/)
     assert.match(h, /17,0 °KMW Kabinett/)
   })
 
-  test('brixZuOechsle: Brix zu einem Mittelwert, null-sicher', () => {
-    assert.equal(mg.brixZuOechsle(87.8), 20.7)
-    assert.equal(mg.brixZuOechsle(85), 20)
-    assert.equal(mg.brixZuOechsle(null), null)
-    assert.equal(mg.brixZuOechsle(undefined), null)
-    assert.equal(mg.brixZuOechsle(-1), null)
+  test('brixZuKmw: Brix zu einem Mittelwert, null-sicher', () => {
+    assert.equal(mg.brixZuKmw(17.8), 20.9)
+    assert.equal(mg.brixZuKmw(17), 20)
+    assert.equal(mg.brixZuKmw(null), null)
+    assert.equal(mg.brixZuKmw(undefined), null)
+    assert.equal(mg.brixZuKmw(-1), null)
   })
 
   test('Spaltenlisten: Brix nach °Oe in Lesedaten, Erntemeldung und Traubenverkauf-Liste', () => {
@@ -74,10 +75,10 @@ describe('KAN-488 Brix-Spalte der Meldungen', nurMitHooks, () => {
     }
     // Erntemeldung weiter ohne „gemessen in“ (Mittelwerte, KAN-364)
     assert.ok(!ernte.SPALTEN_ERNTEMELDUNG.some(s => s.kopf === 'Mostgewicht gemessen in'))
-    // Brix des Mittels aus dem °Oe des Mittels
+    // Brix des Mittels aus dem °KMW des Mittels
     const brix = ernte.SPALTEN_ERNTEMELDUNG.find(s => s.kopf === 'Brix (°Bx)')
-    assert.equal(brix.wert({ oechsle: 94.2 }), 22.2)
-    assert.equal(brix.wert({ oechsle: null }), null)
+    assert.equal(brix.wert({ kmw: 19, oechsle: 94.2 }), 22.4)
+    assert.equal(brix.wert({ kmw: null, oechsle: null }), null)
   })
 })
 
@@ -89,26 +90,29 @@ describe('KAN-488 Ausnahmen und Texte', () => {
     assert.match(tvQuelle, /SPALTEN_TRAUBENVERKAUF_LISTE[\s\S]*kopf: BRIX_KOPF/)
   })
 
-  test('KI-Liste beschreibt Brix: Spalte nur bei Einheit brix, sonst aus °Oe', () => {
+  test('KI-Liste beschreibt Brix: Spalte nur bei Einheit brix, sonst aus °KMW', () => {
     const ki = quelle('src/app/api/ki-abfrage/route.ts')
     assert.match(ki, /'kmw' \| 'oechsle' \| 'brix'/)
     assert.match(ki, /NUR gefüllt bei mostgewicht_einheit = 'brix'/)
-    assert.match(ki, /round\(oechsle \/ 4\.25, 1\)/)
+    assert.match(ki, /round\(<°KMW-Spalte> \/ 0\.85, 1\)/)
+    assert.doesNotMatch(ki, /4[.,]25/)
   })
 
   test('Handbuch und FAQ nennen Brix samt Umrechnung', () => {
     const hb = quelle('src/app/(dashboard)/hilfe/handbuch/page.tsx')
     assert.match(hb, /in °KMW, °Oe oder °Bx \(Brix\)/)
-    assert.match(hb, /20 °Bx = 85,0 °Oe = 17,28 °KMW/)
+    assert.match(hb, /°KMW = 0,85 × Brix umgerechnet \(20 °Bx = 17,00 °KMW = 83,5 °Oe/)
+    assert.match(hb, /0–70 °Bx/)
     assert.match(hb, /in °Oe oder in °Bx \(Brix\) misst/)
     const faq = quelle('src/app/(dashboard)/hilfe/faq/page.tsx')
-    assert.match(faq, /°Oe = 4,25 × Brix/)
+    assert.match(faq, /°KMW = 0,85 × Brix/)
+    for (const [n, t] of [['Handbuch', hb], ['FAQ', faq]]) assert.doesNotMatch(t, /4,25 × Brix/, n)
   })
 
   test('Datenabgleich prüft Brix-Zeilen gegen die Datenbank-Rechnung', () => {
     const sql = quelle('scripts/daten-abgleich.sql')
     assert.match(sql, /'brix_passt_nicht'/)
-    assert.match(sql, /m\.oechsle is distinct from round\(m\.brix \* 4\.25, 1\)/)
+    assert.match(sql, /m\.kmw is distinct from trunc\(m\.brix \* 0\.85, 2\)/)
     for (const t of ['weinausbau', 'zukauf_posten', 'pressungen', 'traubenverkauf', 'reifemessungen']) {
       assert.match(sql, new RegExp(`from public\\.${t} where mostgewicht_einheit = 'brix'`), t)
     }

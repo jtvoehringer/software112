@@ -112,7 +112,7 @@ const TABELLEN_KONTEXT = `
 - ernte_parzellen: Lesedaten je Grundstück und Jahrgang (jahrgang_id → weinjahrgaenge.id), menge_kg, oechsle, klosterneuburger (°KMW).
 - MOSTGEWICHT (KAN-128/KAN-131/KAN-488): °KMW ist führend, °Oe (Öchsle) steht daneben, mostgewicht_einheit = gemessene Einheit
   ('kmw' | 'oechsle' | 'brix'). Brix: Spalte brix in denselben Tabellen, NUR gefüllt bei mostgewicht_einheit = 'brix'
-  (Messwert); sonst Brix = round(oechsle / 4.25, 1) als umgerechneter Wert angeben („≈“). Spalten: ernte_parzellen (klosterneuburger, oechsle), pressung_weingaerten (kmw, oechsle),
+  (Messwert, °KMW = 0,85 × Brix); sonst Brix = round(<°KMW-Spalte> / 0.85, 1) als umgerechneter Wert angeben („≈“). Spalten: ernte_parzellen (klosterneuburger, oechsle), pressung_weingaerten (kmw, oechsle),
   pressungen (kmw_grad, oechsle), weinausbau (kmw, oechsle), zukauf_posten (kmw, oechsle), traubenverkauf (kmw_grad,
   oechsle) – je mit mostgewicht_einheit. Fragen nach Öchsle aus diesen oechsle-Spalten beantworten; fehlt °Oe, gilt
   °Oe = °KMW × (4,54 + 0,022 × °KMW). Durchschnitte immer mengengewichtet über °KMW bilden – Lese/Pressung nach kg, Keller nach Litern (SUM(menge × kmw) /

@@ -31,13 +31,13 @@ describe('KAN-131 drei Mostgewicht-Spalten', nurMitHooks, () => {
       null,
     ], spalten2()))
     assert.deepEqual(kopf, ['Mostgewicht (°KMW)', 'Mostgewicht (°Oe)', 'Brix (°Bx)', 'Mostgewicht gemessen in'])   // KAN-488: Brix nach °Oe
-    assert.deepEqual(a, ['18,97', '94,0', '22,1', '°Oe'])
-    assert.deepEqual(b, ['17,40', '85,7', '20,2', '°KMW'])
+    assert.deepEqual(a, ['18,97', '94,0', '22,3', '°Oe'])
+    assert.deepEqual(b, ['17,40', '85,7', '20,5', '°KMW'])
     assert.deepEqual(c ?? ['', '', '', ''], ['', '', '', ''])
   })
   test('1 Stelle: °KMW abgerundet, nie über die Stufenschwelle (94 °Oe = 18,97 → 18,9)', () => {
     const [, a] = zellen(csv.csvText([{ kmw: 18.97, oechsle: 94, einheit: 'oechsle' }], mg.mostgewichtCsvSpalten(z => z, 1)))
-    assert.deepEqual(a, ['18,9', '94,0', '22,1', '°Oe'])
+    assert.deepEqual(a, ['18,9', '94,0', '22,3', '°Oe'])
   })
   test('Weinbuch-Text: beide Werte, umgerechneter mit „≈“', () => {
     assert.equal(mg.mostgewichtWeinbuchText({ kmw: 17.4, oechsle: 85.7, einheit: 'kmw' }), '17,4 °KMW · ≈ 85,7 °Oe')

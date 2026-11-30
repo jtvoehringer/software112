@@ -205,10 +205,10 @@ describe('lesedaten', () => {
     // KAN-128: Zeilen vor Migration A (ohne Einheit, ohne °Oe) – °Oe aus dem °KMW, gemessen in °KMW
     assert.equal(text, BOM + [
       'Lesedatum;Ried;KG-Nr.;GST-Nr.;Rebsorte;BKI-Kürzel;Menge (kg);Mostgewicht (°KMW);Mostgewicht (°Oe);Brix (°Bx);Mostgewicht gemessen in;Qualitätsstufe;Lesemethode;Notizen;Lese;Storniert am;Storno-Grund;Weinbaugebiet;Ernte-Nr.',   // KAN-477: Ernte-Nr. hinten angefügt (im Testdoppel ohne Nummer leer)
-      '10.09.2026;Ried Kaiserberg;04023;1234/5;Grüner Veltliner;GV;9000,00;17,40;85,7;20,2;°KMW;Qualitätswein;Handlese;;;;;;',
+      '10.09.2026;Ried Kaiserberg;04023;1234/5;Grüner Veltliner;GV;9000,00;17,40;85,7;20,5;°KMW;Qualitätswein;Handlese;;;;;;',
       '15.09.2026;Ried Satz;12003;88;Gemischer Satz;;1000,00;;;;;Qualitätswein;;;;;;;',
-      '24.09.2026;Ried Kaiserberg;04023;1234/5;Grüner Veltliner;GV;2500,00;19,25;95,5;22,5;°KMW;Qualitätswein;Selektionslese;\'=Achtung;;;;;',
-      '02.10.2026;Ried Hochstraß;;;Zweigelt;ZW;6000,00;19,00;94,2;22,2;°KMW;Kabinett;Maschinenlese;;;;;;',
+      '24.09.2026;Ried Kaiserberg;04023;1234/5;Grüner Veltliner;GV;2500,00;19,25;95,5;22,6;°KMW;Qualitätswein;Selektionslese;\'=Achtung;;;;;',
+      '02.10.2026;Ried Hochstraß;;;Zweigelt;ZW;6000,00;19,00;94,2;22,4;°KMW;Kabinett;Maschinenlese;;;;;;',
     ].join('\r\n') + '\r\n')
     assert.equal(warnungen.length, 1)
     assert.match(warnungen[0], /„Gemischer Satz“ steht nicht in der BKI-Kürzelliste/)
@@ -227,10 +227,10 @@ describe('lesedaten', () => {
     const db = supabaseDoppel({ ...TABELLEN_ERNTE, ernte_parzellen: lese })
     const { zeilen, warnungen } = await ernte.ladeLesedaten(db, 'jg26')
     const zeile = csv.csvText(zeilen, ernte.SPALTEN_LESEDATEN).slice(1).split('\r\n')
-    assert.equal(zeile[1], '10.09.2026;Ried Kaiserberg;04023;1234/5;Grüner Veltliner;GV;1000,00;17,00;83,5;19,6;°Oe;Kabinett;;;;;;;')
-    assert.equal(zeile[2], '11.09.2026;Ried Kaiserberg;04023;1234/5;Grüner Veltliner;GV;1000,00;18,97;94,0;22,1;°Oe;Kabinett;;;;;;;')
-    assert.equal(zeile[3], '12.09.2026;Ried Hochstraß;;;Zweigelt;ZW;1000,00;19,00;94,2;22,2;°KMW;Spätlese;;;;;;;')
-    assert.equal(zeile[4], '13.09.2026;Ried Hochstraß;;;Zweigelt;ZW;500,00;14,99;73,0;17,2;°Oe;Landwein;;;;;;;')
+    assert.equal(zeile[1], '10.09.2026;Ried Kaiserberg;04023;1234/5;Grüner Veltliner;GV;1000,00;17,00;83,5;20,0;°Oe;Kabinett;;;;;;;')
+    assert.equal(zeile[2], '11.09.2026;Ried Kaiserberg;04023;1234/5;Grüner Veltliner;GV;1000,00;18,97;94,0;22,3;°Oe;Kabinett;;;;;;;')
+    assert.equal(zeile[3], '12.09.2026;Ried Hochstraß;;;Zweigelt;ZW;1000,00;19,00;94,2;22,4;°KMW;Spätlese;;;;;;;')
+    assert.equal(zeile[4], '13.09.2026;Ried Hochstraß;;;Zweigelt;ZW;500,00;14,99;73,0;17,6;°Oe;Landwein;;;;;;;')
     // gespeicherte Werte bleiben für das Bearbeiten-Formular unverändert
     assert.deepEqual(zeilen.map(z => [z.kmw, z.oechsle, z.mostgewichtEinheit]), [[17, 83.5, 'oechsle'], [18.97, 94, 'oechsle'], [19, 94.2, 'kmw'], [null, 73, null]])
     assert.ok(!warnungen.some(w => /Mostgewicht/.test(w)), warnungen.join('\n'))   // 19,0 °KMW: keine X-Warnung
@@ -336,9 +336,9 @@ describe('erntemeldung', () => {
       // KAN-165: ohne Herkunft-Code bzw. Weinbaugebiet am Ried bleibt die Spalte leer (eine Position je Sorte wie bisher)
       'Gemischer Satz;;0,2500;1000;0;7,69;;;;Qualitätswein;4000;10000;0;',
       // °KMW mengengewichtet: (9000 × 17,4 + 2500 × 19,25) / 11500 = 17,802… → 17,80; °Oe = f(17,80) = 87,8
-      'Grüner Veltliner;GV;1,0000;11500;800;88,46;17,80;87,8;20,7;Qualitätswein;11500;10000;1500;',
+      'Grüner Veltliner;GV;1,0000;11500;800;88,46;17,80;87,8;20,9;Qualitätswein;11500;10000;1500;',
       // KAN-79: Höchstertrag gilt auch für Kabinett
-      'Zweigelt;ZW;0,8000;6000;0;46,15;19,00;94,2;22,2;Kabinett;7500;10000;0;',
+      'Zweigelt;ZW;0,8000;6000;0;46,15;19,00;94,2;22,4;Kabinett;7500;10000;0;',
     ].join('\r\n') + '\r\n')
     // Ausdruck summiert die gerundeten Zeilenwerte
     assert.deepEqual(daten.summe, { flaecheHa: 2.05, mengeKg: 18500, verkauftKg: 800, mengeHl: 142.3 })
@@ -395,7 +395,7 @@ describe('erntemeldung', () => {
     assert.deepEqual(je.Zweigelt, [18.99, 94.1])
     assert.deepEqual(je['Grüner Veltliner'], [18, 88.8])
     const text = csv.csvText(daten.zeilen, ernte.SPALTEN_ERNTEMELDUNG)
-    assert.match(text, /\r\nZweigelt;ZW;0,8000;1001;0;7,70;18,99;94,1;22,1;;/)
+    assert.match(text, /\r\nZweigelt;ZW;0,8000;1001;0;7,70;18,99;94,1;22,3;;/)
     assert.ok(!daten.warnungen.some(w => /exportiert/.test(w)))                // Mittelwerte sind keine Messwerte
   })
 
@@ -570,15 +570,15 @@ describe('bki-traubenverkauf', () => {
     ], tv.SPALTEN_TRAUBENVERKAUF_LISTE)
     const zeilen = t.slice(1).split('\r\n')
     assert.equal(zeilen[0], 'Liefernummer;Lieferdatum;Jahrgang;Quelle (Ried bzw. Zukauf);GST-Nr.;Menge (kg);Preis (€/kg);Betrag (€);Mostgewicht (°KMW);Mostgewicht (°Oe);Brix (°Bx);Mostgewicht gemessen in;Qualitätsstufe;Gesundheit (G/K);Herkunftscode;Käufer;Rechnung;Notizen;Storniert am;Storno-Grund')
-    assert.equal(zeilen[1], "TV-0001;05.09.2026;2026;Kaiserberg;1234/5;1250,50;0,6550;819,08;17,4;85,7;20,2;°KMW;Qualitätswein;G;NÖ;'+43 Genossenschaft;RE-2026-0001;;;")   // 1 Stelle, °Oe aus dem °KMW
+    assert.equal(zeilen[1], "TV-0001;05.09.2026;2026;Kaiserberg;1234/5;1250,50;0,6550;819,08;17,4;85,7;20,5;°KMW;Qualitätswein;G;NÖ;'+43 Genossenschaft;RE-2026-0001;;;")   // 1 Stelle, °Oe aus dem °KMW
     assert.equal(zeilen[2], ';;;;;;;;;;;;;;;;;;;')
     // KAN-128: °KMW auf 1 Stelle ABGERUNDET (18,95 → 18,9, nicht 19,0), °Oe-Messung mit Einheit
     const t2 = csv.csvText([
       { liefernummer: 'TV-2', datum: null, jahrgang: null, quelle: null, gstNr: null, mengeKg: null, preisProKg: null, kmw: 18.95, oechsle: 93.9, mostgewichtEinheit: 'kmw', qualitaet: null, gesundheit: null, herkunftscode: null, kaeufer: null, rechnungsnummer: null, notizen: null },
       { liefernummer: 'TV-3', datum: null, jahrgang: null, quelle: null, gstNr: null, mengeKg: null, preisProKg: null, kmw: 18.97, oechsle: 94, mostgewichtEinheit: 'oechsle', qualitaet: null, gesundheit: null, herkunftscode: null, kaeufer: null, rechnungsnummer: null, notizen: null },
     ], tv.SPALTEN_TRAUBENVERKAUF_LISTE).slice(1).split('\r\n')
-    assert.equal(t2[1], 'TV-2;;;;;;;;18,9;93,9;22,1;°KMW;;;;;;;;')
-    assert.equal(t2[2], 'TV-3;;;;;;;;18,9;94,0;22,1;°Oe;;;;;;;;')
+    assert.equal(t2[1], 'TV-2;;;;;;;;18,9;93,9;22,3;°KMW;;;;;;;;')
+    assert.equal(t2[2], 'TV-3;;;;;;;;18,9;94,0;22,3;°Oe;;;;;;;;')
     // X-Warnung nur für eine widersprüchliche Messung (83,4 °Oe gemessen, 17,0 °KMW gespeichert)
     const zeile = (liefernummer, kmw, oechsle, mostgewichtEinheit) => ({ liefernummer, datum: null, jahrgang: null, quelle: null, gstNr: null, mengeKg: null, preisProKg: null, kmw, oechsle, mostgewichtEinheit, qualitaet: null, gesundheit: null, herkunftscode: null, kaeufer: null, rechnungsnummer: null, notizen: null })
     assert.deepEqual(tv.traubenverkaufListenHinweise([zeile('TV-2', 18.95, 93.9, 'kmw'), zeile('TV-3', 18.97, 94, 'oechsle'), zeile('TV-4', null, null, null)]), [])

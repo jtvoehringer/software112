@@ -167,11 +167,11 @@ describe('Eingabe: Start ohne Neuberechnung', () => {
   test('gespeicherter Messwert wie gespeichert, das andere Feld mit voller Genauigkeit', () => {
     const z = eingabeStart({ kmw: 16.99, oechsle: 83.5, einheit: 'kmw' }, 'oechsle')
     assert.equal(z.gemessen, 'kmw')
-    assert.deepEqual(z.text, { kmw: '16,99', oechsle: '83,5', brix: '19,6' })   // Brix umgerechnet (KAN-488)
+    assert.deepEqual(z.text, { kmw: '16,99', oechsle: '83,5', brix: '20,0' })   // Brix umgerechnet (KAN-488)
     assert.equal(z.bearbeitet, false)
-    assert.deepEqual(eingabeStart({ kmw: 17.09, oechsle: 84, einheit: 'oechsle' }, 'kmw').text, { kmw: '17,09', oechsle: '84', brix: '19,8' })
-    assert.deepEqual(eingabeStart({ kmw: 17.4, oechsle: 85.7, einheit: 'kmw' }, 'kmw').text, { kmw: '17,4', oechsle: '85,7', brix: '20,2' })
-    assert.deepEqual(eingabeStart({ kmw: 17, oechsle: 83.5, einheit: 'kmw' }, 'kmw').text, { kmw: '17,0', oechsle: '83,5', brix: '19,6' })
+    assert.deepEqual(eingabeStart({ kmw: 17.09, oechsle: 84, einheit: 'oechsle' }, 'kmw').text, { kmw: '17,09', oechsle: '84', brix: '20,1' })
+    assert.deepEqual(eingabeStart({ kmw: 17.4, oechsle: 85.7, einheit: 'kmw' }, 'kmw').text, { kmw: '17,4', oechsle: '85,7', brix: '20,5' })
+    assert.deepEqual(eingabeStart({ kmw: 17, oechsle: 83.5, einheit: 'kmw' }, 'kmw').text, { kmw: '17,0', oechsle: '83,5', brix: '20,0' })
     // abweichender gespeicherter °Oe wird gezeigt, nicht neu gerechnet
     assert.equal(eingabeStart({ kmw: 17, oechsle: 81.6, einheit: 'kmw' }, 'kmw').text.oechsle, '81,6')
   })
@@ -218,14 +218,14 @@ describe('Eingabe: gekoppelte Felder', () => {
   test('°Oe eingeben → °KMW umgerechnet, °Oe gemessen', () => {
     const z = eingabeAendern(eingabeStart(null, 'oechsle'), 'oechsle', '84')
     assert.deepEqual(z.wert, { kmw: 17.09, oechsle: 84, einheit: 'oechsle' })
-    assert.deepEqual(z.text, { oechsle: '84', kmw: '17,09', brix: '19,8' })
+    assert.deepEqual(z.text, { oechsle: '84', kmw: '17,09', brix: '20,1' })
     assert.equal(z.gemessen, 'oechsle')
     assert.deepEqual(versteckteWerte(z), { wert: '84', einheit: 'oechsle', kmw: '17.09' })
   })
 
   test('°KMW eingeben → ≈ °Oe mit einer Stelle', () => {
     const z = eingabeAendern(eingabeStart(null, 'kmw'), 'kmw', '17,4')
-    assert.deepEqual(z.text, { kmw: '17,4', oechsle: '85,7', brix: '20,2' })
+    assert.deepEqual(z.text, { kmw: '17,4', oechsle: '85,7', brix: '20,5' })
     assert.equal(feldText('oechsle', ausMessung(17.4, 'kmw')), '85,7')
     assert.equal(feldText('oechsle', ausMessung(17.8, 'kmw')), '87,8')
   })
@@ -414,7 +414,7 @@ describe('Sammelerfassung: Grundstückszeile zu- und wieder aufklappen (Review 2
     // gültig: gleiche Felder, Speichern ohne Änderung ergibt denselben Wert
     let { zeile } = tippen(eingabeStart(null, 'oechsle'), ZEILE_OHNE_MOSTGEWICHT, 'oechsle', ['8', '84'])
     let wieder = zeile.zustand                                  // anfangsZustand der neu eingeblendeten Komponente
-    assert.deepEqual(wieder.text, { oechsle: '84', kmw: '17,09', brix: '19,8' })
+    assert.deepEqual(wieder.text, { oechsle: '84', kmw: '17,09', brix: '20,1' })
     assert.deepEqual(mostgewichtAusFormular(formular(wieder), 'mg').wert, zeile.wert)
     // ungültig: Text und Fehler stehen wieder da (kein unsichtbarer, veralteter Fehler beim Absenden)
     ;({ zeile } = tippen(wieder, zeile, 'oechsle', ['84,05']))
