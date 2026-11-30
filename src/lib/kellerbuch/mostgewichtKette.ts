@@ -34,8 +34,13 @@ function zahlOderNull(v: unknown): number | null {
   return Number.isFinite(n) ? n : null
 }
 
+/** Gemessene Einheit wie gespeichert ('brix' seit KAN-488: die Brix-Spalte der neuen Charge füllt der Trigger aus °Oe) */
+function einheitAus(e: unknown): MostgewichtEinheit {
+  return e === 'oechsle' || e === 'brix' ? e : 'kmw'
+}
+
 function einheitVon(c: R | null | undefined): MostgewichtEinheit {
-  return c?.mostgewicht_einheit === 'oechsle' ? 'oechsle' : 'kmw'
+  return einheitAus(c?.mostgewicht_einheit)
 }
 
 /** Mostgewichtsspalten einer geladenen Charge (Zahlen aus PostgREST kommen auch als Text) */
@@ -130,11 +135,11 @@ export function umzugRuecknahme(zielZeile: R, charge: R): MostgewichtSpalten | n
   if (!zielZeile?.mostgewicht_einheit_nachher || !zielZeile?.mostgewicht_einheit_vorher) return null
   const nachher: MostgewichtSpalten = {
     kmw: zahlOderNull(zielZeile.kmw_nachher), oechsle: zahlOderNull(zielZeile.oechsle_nachher),
-    mostgewicht_einheit: zielZeile.mostgewicht_einheit_nachher === 'oechsle' ? 'oechsle' : 'kmw',
+    mostgewicht_einheit: einheitAus(zielZeile.mostgewicht_einheit_nachher),
   }
   const vorher: MostgewichtSpalten = {
     kmw: zahlOderNull(zielZeile.kmw_vorher), oechsle: zahlOderNull(zielZeile.oechsle_vorher),
-    mostgewicht_einheit: zielZeile.mostgewicht_einheit_vorher === 'oechsle' ? 'oechsle' : 'kmw',
+    mostgewicht_einheit: einheitAus(zielZeile.mostgewicht_einheit_vorher),
   }
   if (gleich(vorher, nachher)) return null
   const jetzt = mostgewichtVon(charge)
@@ -147,6 +152,6 @@ export function verschnittRuecknahme(v: R): MostgewichtSpalten | null {
   if (!v?.ziel_mostgewicht_einheit_vorher) return null
   return {
     kmw: zahlOderNull(v.ziel_kmw_vorher), oechsle: zahlOderNull(v.ziel_oechsle_vorher),
-    mostgewicht_einheit: v.ziel_mostgewicht_einheit_vorher === 'oechsle' ? 'oechsle' : 'kmw',
+    mostgewicht_einheit: einheitAus(v.ziel_mostgewicht_einheit_vorher),
   }
 }

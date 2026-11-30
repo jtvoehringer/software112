@@ -31,8 +31,8 @@ export type AssistentKontext = {
   behandlungstypen: { id: string; name: string; einheit_standard: string | null }[]
   korrekturen: { id: string; begriff: string; interpretation: string; kategorie: string | null }[]
   ustSatzStandard: number
-  /** KAN-131: bevorzugte Mostgewicht-Einheit des Betriebs ('kmw' | 'oechsle') – Antworten in dieser Einheit */
-  mostgewichtEinheit: 'kmw' | 'oechsle'
+  /** KAN-131: bevorzugte Mostgewicht-Einheit des Betriebs ('kmw' | 'oechsle' | 'brix') – Antworten in dieser Einheit */
+  mostgewichtEinheit: 'kmw' | 'oechsle' | 'brix'
 }
 
 /**
@@ -164,7 +164,7 @@ export async function ladeAssistentKontext(
       menge_liter: Number(w.menge_liter ?? 0),
     })),
     ustSatzStandard: (zahlWert((einstellungenRaw as R | null)?.ust_satz_standard) ?? 13),
-    mostgewichtEinheit: (einstellungenRaw as R | null)?.mostgewicht_einheit === 'oechsle' ? 'oechsle' : 'kmw',
+    mostgewichtEinheit: ((e: unknown) => (e === 'oechsle' || e === 'brix' ? e : 'kmw'))((einstellungenRaw as R | null)?.mostgewicht_einheit),
     jahrgaenge: ((jahrgaengeRaw ?? []) as R[]).map(j => ({
       id: j.id, jahrgang: Number(j.jahrgang),
       lesen: ((j.lesen ?? []) as R[]).slice().sort((a, b) => a.lfd_nr - b.lfd_nr).map(l => {
@@ -233,7 +233,7 @@ ${k.weinausbau.map(w => zeile(w.id, w.name, [w.jahrgang, w.rebsorte ? formatRebs
 
 STANDARD-UST-SATZ DES BETRIEBS: ${k.ustSatzStandard}%
 
-MOSTGEWICHT: bevorzugte Einheit des Betriebs ${k.mostgewichtEinheit === 'oechsle' ? '°Oe (Öchsle)' : '°KMW'} – Mostgewichte in dieser Einheit nennen und erfragen (Eingabe mit Einheit: mostgewicht_wert und mostgewicht_einheit).
+MOSTGEWICHT: bevorzugte Einheit des Betriebs ${k.mostgewichtEinheit === 'oechsle' ? '°Oe (Öchsle)' : k.mostgewichtEinheit === 'brix' ? '°Bx (Brix; erfassen kannst du nur °KMW oder °Oe – bei einer Brix-Messung auf das Formular verweisen)' : '°KMW'} – Mostgewichte in dieser Einheit nennen und erfragen (Eingabe mit Einheit: mostgewicht_wert und mostgewicht_einheit).
 
 WEINJAHRGÄNGE (${k.jahrgaenge.length}, bereits angelegt):
 ${k.jahrgaenge.map(j => `- ${j.jahrgang}${j.lesen.length > 0 ? `: Lesen ${j.lesen.join(', ')}` : ''}`).join('\n') || '(keine)'}

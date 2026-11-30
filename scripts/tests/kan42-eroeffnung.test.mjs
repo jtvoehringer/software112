@@ -164,7 +164,11 @@ describe('KAN-42 Tank-Zeilen', nurMitHooks, () => {
     assert.match(fehler({ Weinart: 'grün' }), /Weinart „grün“ unbekannt/)
     assert.match(fehler({ 'Herkunfts-Code': 'Atlantis' }), /Herkunfts-Code „Atlantis“ unbekannt/)
     assert.match(fehler({ Mostgewicht: 'abc' }), /Mostgewicht/)
-    assert.match(fehler({ 'Einheit Mostgewicht': 'Brix' }), /Einheit des Mostgewichts „Brix“ unbekannt/)
+    assert.match(fehler({ 'Einheit Mostgewicht': 'Babo' }), /Einheit des Mostgewichts „Babo“ unbekannt – bitte °KMW, °Oe oder °Bx/)
+    // KAN-488: Brix ist die dritte Einheit („Brix“, „°Bx“ – auch direkt am Wert)
+    assert.equal(fehler({ 'Einheit Mostgewicht': 'Brix' }), '')
+    assert.deepEqual(m.mostgewichtAusZellen('20,5 °Bx', ''), { wert: '20,5', einheit: 'brix', einheitAngenommen: false })
+    assert.deepEqual(m.mostgewichtAusZellen('20,5', 'Brix'), { wert: '20,5', einheit: 'brix', einheitAngenommen: false })
     assert.match(fehler({ Jahrgang: '26' }), /Jahrgang „26“ ungültig/)
     const ohneEinheit = m.pruefeTankZeilen(TANK_KOPF, [tz({ 'Einheit Mostgewicht': '' })], GEBINDE, { stichtag: STICHTAG }).zeilen[0]
     assert.deepEqual(ohneEinheit.fehler, [])

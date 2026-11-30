@@ -1,4 +1,4 @@
-// Zustand der Mostgewicht-Eingabe (zwei gekoppelte Felder °KMW/°Oe) – KAN-128 Teil A, S4 (26.09.2026)
+// Zustand der Mostgewicht-Eingabe (gekoppelte Felder °KMW/°Oe, seit KAN-488 auch °Bx) – KAN-128 Teil A, S4 (26.09.2026)
 //
 // Reine Funktionen ohne React, damit node:test (scripts/tests/mostgewicht-eingabe.test.mjs) die
 // Regeln der Komponente src/components/wein/MostgewichtEingabe.tsx prüfen kann:
@@ -12,8 +12,8 @@
 //  - Stufe nur aus ausMessung().kmw bzw. dem gespeicherten °KMW (Rechenregel 5).
 
 import {
-  ausMessung, formatKmw, formatOechsle, imGrenzbereich, mindestOechsle, parseEingabe, runden,
-  OECHSLE_STELLEN,
+  ausMessung, brixVon, formatBrix, formatKmw, formatOechsle, imGrenzbereich, mindestOechsle, parseEingabe, runden,
+  BRIX_STELLEN, MOSTGEWICHT_EINHEITEN, OECHSLE_STELLEN,
   type Mostgewicht, type MostgewichtEinheit,
 } from './mostgewicht'
 import { mostgewichtAusGespeichert, type GespeichertesMostgewicht } from './mostgewichtFormular'
@@ -47,27 +47,28 @@ export interface EingabeZustand {
   bearbeitet: boolean
 }
 
-export const ANDERE_EINHEIT: Readonly<Record<MostgewichtEinheit, MostgewichtEinheit>> = { kmw: 'oechsle', oechsle: 'kmw' }
-
-/** Anzeige-Reihenfolge der Felder: bevorzugte Einheit zuerst */
-export function feldReihenfolge(bevorzugt: MostgewichtEinheit): [MostgewichtEinheit, MostgewichtEinheit] {
-  return bevorzugt === 'oechsle' ? ['oechsle', 'kmw'] : ['kmw', 'oechsle']
+/** Reihenfolge der Eingabefelder: bevorzugte Einheit zuerst, dann °KMW, °Oe, °Bx (KAN-488: drei Felder) */
+export function feldReihenfolge(bevorzugt: MostgewichtEinheit): MostgewichtEinheit[] {
+  return [bevorzugt, ...MOSTGEWICHT_EINHEITEN.filter(e => e !== bevorzugt)]
 }
 
-/** °Oe im Eingabefeld: ganzzahlig ohne „,0“ (Standard, Entscheidung 9), sonst mit einer Stelle */
-function oechsleText(oe: number): string {
-  const r = runden(oe, OECHSLE_STELLEN)
-  return Number.isInteger(r) ? String(r) : r.toFixed(OECHSLE_STELLEN).replace('.', ',')
+/** Zahl im Eingabefeld eines Messwerts: ganzzahlig ohne „,0“, sonst mit `stellen` Stellen */
+function messText(wert: number, stellen: number): string {
+  const r = runden(wert, stellen)
+  return Number.isInteger(r) ? String(r) : r.toFixed(stellen).replace('.', ',')
 }
 
 /**
  * Text eines Felds: der Messwert wie gespeichert („17,4“ °KMW, „84“ bzw. „83,5“ °Oe), der
- * umgerechnete mit seiner vollen Genauigkeit („17,09“ °KMW, „84,0“ °Oe).
+ * umgerechnete mit seiner vollen Genauigkeit („17,09“ °KMW, „84,0“ °Oe). Brix ebenso: gemessen „20“ bzw.
+ * „20,5“, umgerechnet „20,0“.
  */
 export function feldText(einheit: MostgewichtEinheit, m: Mostgewicht | null): string {
   if (!m) return ''
   if (einheit === 'kmw') return formatKmw(m.kmw, 2)
-  return m.einheit === 'oechsle' ? oechsleText(m.oechsle) : formatOechsle(m.oechsle)
+  if (einheit === 'brix') return m.einheit === 'brix' ? messText(brixVon(m), BRIX_STELLEN) : formatBrix(brixVon(m))
+  // °Oe gemessen: ganzzahlig ohne „,0“ (Entscheidung 9)
+  return m.einheit === 'oechsle' ? messText(m.oechsle, OECHSLE_STELLEN) : formatOechsle(m.oechsle)
 }
 
 /** Startzustand aus den gespeicherten Werten – ohne Neuberechnung (siehe Dateikopf) */
@@ -77,7 +78,7 @@ export function eingabeStart(
 ): EingabeZustand {
   const m = mostgewichtAusGespeichert(gespeichert)
   return {
-    text: { kmw: feldText('kmw', m), oechsle: feldText('oechsle', m) },
+    text: { kmw: feldText('kmw', m), oechsle: feldText('oechsle', m), brix: feldText('brix', m) },
     gemessen: m ? m.einheit : bevorzugt,
     wert: m,
     fehler: null,
@@ -87,16 +88,19 @@ export function eingabeStart(
 }
 
 /**
- * Eingabe `text` im Feld `einheit`: dieses Feld ist ab jetzt gemessen, das andere wird aus
+ * Eingabe `text` im Feld `einheit`: dieses Feld ist ab jetzt gemessen, die anderen werden aus
  * ausMessung() neu gefüllt (leer bei leerer oder ungültiger Eingabe – Leeren = gelöscht). War das
  * Feld bisher der ≈-Wert, merkt sich `vorher` das bisherige Mostgewicht für den Stufenwechsel.
  */
 export function eingabeAendern(z: EingabeZustand, einheit: MostgewichtEinheit, text: string): EingabeZustand {
-  const andere = ANDERE_EINHEIT[einheit]
   const p = parseEingabe(text, einheit)
   const wert = p.ok && p.wert != null ? ausMessung(p.wert, einheit) : null
   return {
-    text: { [einheit]: text, [andere]: feldText(andere, wert) } as Record<MostgewichtEinheit, string>,
+    text: {
+      kmw: einheit === 'kmw' ? text : feldText('kmw', wert),
+      oechsle: einheit === 'oechsle' ? text : feldText('oechsle', wert),
+      brix: einheit === 'brix' ? text : feldText('brix', wert),
+    },
     gemessen: einheit,
     wert,
     fehler: p.ok ? null : p.fehler,

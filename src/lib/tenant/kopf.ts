@@ -89,9 +89,10 @@ export function mandantName(kopf: TenantKopf): string {
   return kopf.tenant?.name?.trim() || ''
 }
 
-/** Bevorzugte Mostgewicht-Einheit (KAN-128): 'oechsle' nur, wenn so eingestellt – sonst 'kmw' */
+/** Bevorzugte Mostgewicht-Einheit (KAN-128, Brix seit KAN-488): wie eingestellt – sonst 'kmw' */
 export function mostgewichtEinheitAus(kopf: TenantKopf): MostgewichtEinheit {
-  return kopf.einstellungen?.mostgewicht_einheit === 'oechsle' ? 'oechsle' : 'kmw'
+  const e = kopf.einstellungen?.mostgewicht_einheit
+  return e === 'oechsle' || e === 'brix' ? e : 'kmw'
 }
 
 /** Bevorzugte Mostgewicht-Einheit für Server-Komponenten und Actions (aus dem 60-s-Cache) */

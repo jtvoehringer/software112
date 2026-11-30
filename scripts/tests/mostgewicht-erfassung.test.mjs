@@ -41,8 +41,8 @@ describe('mostgewichtAusWert()', () => {
 
   test('ungültig: Einheit, Stellen (83,55 °Oe), Bereich, Typ, NaN – Fehler mit Bezeichnung', () => {
     const faelle = [
-      [84, null, /°KMW oder °Oe/],
-      [84, 'brix', /°KMW oder °Oe/],
+      [84, null, /°KMW, °Oe oder °Bx/],
+      [84, 'babo', /°KMW, °Oe oder °Bx/],
       [83.55, 'oechsle', /höchstens einer Nachkommastelle/],
       ['83,55', 'oechsle', /höchstens einer Nachkommastelle/],
       [17.456, 'kmw', /höchstens 2 Nachkommastellen/],

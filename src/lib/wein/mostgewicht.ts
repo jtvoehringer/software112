@@ -26,7 +26,7 @@
 //   f(h / 100) = (22·h² + 454 000·h) / 10⁷   (h = °KMW-Hundertstel)
 
 /** Gemessene bzw. bevorzugte Einheit – Werte wie in `mostgewicht_einheit` (DB). */
-export type MostgewichtEinheit = 'kmw' | 'oechsle'
+export type MostgewichtEinheit = 'kmw' | 'oechsle' | 'brix'
 
 /** Ein Mostgewicht mit beiden Werten und der gemessenen Einheit. */
 export interface Mostgewicht {
@@ -34,13 +34,15 @@ export interface Mostgewicht {
   kmw: number
   /** °Oe auf 0,1 */
   oechsle: number
-  /** Einheit, in der gemessen wurde; die andere ist umgerechnet („≈“) */
+  /** Einheit, in der gemessen wurde; die anderen sind umgerechnet („≈“) */
   einheit: MostgewichtEinheit
+  /** Brix-Messwert auf 0,1 – nur bei einheit 'brix' (KAN-488); sonst über brixVon() umgerechnet */
+  brix?: number
 }
 
-export const MOSTGEWICHT_EINHEITEN: readonly MostgewichtEinheit[] = ['kmw', 'oechsle']
+export const MOSTGEWICHT_EINHEITEN: readonly MostgewichtEinheit[] = ['kmw', 'oechsle', 'brix']
 
-export const EINHEIT_ZEICHEN: Readonly<Record<MostgewichtEinheit, string>> = { kmw: '°KMW', oechsle: '°Oe' }
+export const EINHEIT_ZEICHEN: Readonly<Record<MostgewichtEinheit, string>> = { kmw: '°KMW', oechsle: '°Oe', brix: '°Bx' }
 
 /** Gespeicherte Nachkommastellen (numeric(5,2) bzw. numeric(5,1)) = höchstens eingebbare */
 export const KMW_STELLEN = 2
@@ -62,7 +64,7 @@ export const GRENZ_BAND_OECHSLE = 0.5
 const TOLERANZ = 1e-9
 
 export function istMostgewichtEinheit(x: unknown): x is MostgewichtEinheit {
-  return x === 'kmw' || x === 'oechsle'
+  return x === 'kmw' || x === 'oechsle' || x === 'brix'
 }
 
 function pruefeEinheit(einheit: unknown): asserts einheit is MostgewichtEinheit {
@@ -154,6 +156,11 @@ export function ausMessung(wert: number | null | undefined, einheit: Mostgewicht
     const h = einheiten(wert, KMW_STELLEN)
     if (wert < 0 || h > KMW_MAX * 100) throw new RangeError(`Mostgewicht außerhalb 0–${KMW_MAX} °KMW: ${wert}`)
     return { kmw: h / 100, oechsle: oeZehntel(h) / 10, einheit: 'kmw' }
+  }
+  if (einheit === 'brix') {
+    // KAN-488: Brix → °Oe (× 4,25) → °KMW (Variante B); Bereich und Rundung in ausBrix()
+    const b = ausBrix(wert) as BrixMessung
+    return { kmw: b.kmw, oechsle: b.oechsle, einheit: 'brix', brix: b.brix }
   }
   const z = einheiten(wert, OECHSLE_STELLEN)
   if (wert < 0 || z > OECHSLE_MAX * 10) throw new RangeError(`Mostgewicht außerhalb 0–${OECHSLE_MAX} °Oe: ${wert}`)
@@ -259,7 +266,7 @@ function grenzOechsleZehntel(wert: Mostgewicht | number | null | undefined): num
   if (wert == null) return null
   if (typeof wert === 'number') return oechsleZehntelAusKmw(wert)
   if (typeof wert !== 'object') return null
-  if (wert.einheit === 'oechsle' && typeof wert.oechsle === 'number' && Number.isFinite(wert.oechsle) && wert.oechsle >= 0) {
+  if ((wert.einheit === 'oechsle' || wert.einheit === 'brix') && typeof wert.oechsle === 'number' && Number.isFinite(wert.oechsle) && wert.oechsle >= 0) {
     return Math.round(runden(wert.oechsle, OECHSLE_STELLEN) * 10)
   }
   return oechsleZehntelAusKmw(wert.kmw)
@@ -314,6 +321,7 @@ export type MostgewichtParseErgebnis =
  */
 export function parseEingabe(text: string | null | undefined, einheit: MostgewichtEinheit): MostgewichtParseErgebnis {
   pruefeEinheit(einheit)
+  if (einheit === 'brix') return parseBrix(text)
   const zeichen = EINHEIT_ZEICHEN[einheit]
   const s = String(text ?? '').trim()
   if (s === '') return { ok: true, wert: null }
@@ -354,10 +362,11 @@ export function formatOechsle(oechsle: number): string {
 }
 
 /**
- * Beide Werte, die bevorzugte Einheit zuerst (ohne Angabe: die gemessene), der umgerechnete
+ * Zwei Werte, die bevorzugte Einheit zuerst (ohne Angabe: die gemessene), der umgerechnete
  * Wert mit „≈“: „84,0 °Oe · ≈ 17,09 °KMW“ (gemessen in °Oe), „17,4 °KMW · ≈ 85,7 °Oe“
  * (gemessen in °KMW). °KMW mit höchstens `kmwStellen` Stellen, abgerundet (Entscheidung 8);
- * °Oe mit 1 Stelle. Ohne Mostgewicht: ''.
+ * °Oe mit 1 Stelle. Mit Brix (KAN-488, gemessen oder bevorzugt): „20,0 °Bx · ≈ 17,28 °KMW“ –
+ * siehe anzeigeEinheiten(). Ohne Mostgewicht: ''.
  */
 export function format(
   m: Mostgewicht | null | undefined,
@@ -365,9 +374,9 @@ export function format(
   optionen: { kmwStellen?: 1 | 2 } = {},
 ): string {
   if (!m) return ''
-  const kmw = `${m.einheit === 'kmw' ? '' : '≈ '}${formatKmw(m.kmw, optionen.kmwStellen ?? 2)} °KMW`
-  const oe = `${m.einheit === 'oechsle' ? '' : '≈ '}${formatOechsle(m.oechsle)} °Oe`
-  return (bevorzugt ?? m.einheit) === 'oechsle' ? `${oe} · ${kmw}` : `${kmw} · ${oe}`
+  return anzeigeEinheiten(m, bevorzugt)
+    .map(e => `${e === m.einheit ? '' : '≈ '}${wertText(m, e, optionen.kmwStellen ?? 2)}`)
+    .join(' · ')
 }
 
 // ── Brix (KAN-488, 30.11.2026) ──────────────────────────────────────────────
@@ -455,4 +464,29 @@ export function parseBrix(text: string | null | undefined): MostgewichtParseErge
 /** Brix als Text mit genau einer Nachkommastelle und Dezimalkomma (20 → „20,0“) */
 export function formatBrix(brix: number): string {
   return runden(brix, BRIX_STELLEN).toFixed(BRIX_STELLEN).replace('.', ',')
+}
+
+// ── Brix als Einheit in Eingabe und Anzeige (KAN-488 Teil 2) ────────────────
+
+/** Brix eines Mostgewichts: der Messwert (einheit 'brix'), sonst aus °Oe umgerechnet („≈“).
+ *  Eine Brix-Messung ohne mitgeführten Messwert ergibt aus ihrem °Oe exakt denselben Wert. */
+export function brixVon(m: Mostgewicht): number {
+  return m.einheit === 'brix' && typeof m.brix === 'number' && Number.isFinite(m.brix) ? m.brix : brixAusOechsle(Math.max(0, m.oechsle))
+}
+
+/**
+ * Die zwei Einheiten der Anzeige, in dieser Reihenfolge (KAN-488, Plan Aufgabe 7): weiterhin zwei Werte.
+ * Brix steht zuerst, wenn in Brix gemessen wurde oder der Betrieb Brix bevorzugt – der zweite Wert ist dann
+ * °KMW (gesetzlich führend). Sonst °KMW und °Oe, die bevorzugte (ohne Angabe: die gemessene) zuerst.
+ */
+export function anzeigeEinheiten(m: Mostgewicht, bevorzugt?: MostgewichtEinheit | null): [MostgewichtEinheit, MostgewichtEinheit] {
+  if (m.einheit === 'brix' || bevorzugt === 'brix') return ['brix', 'kmw']
+  return (bevorzugt ?? m.einheit) === 'oechsle' ? ['oechsle', 'kmw'] : ['kmw', 'oechsle']
+}
+
+/** Wert eines Mostgewichts in einer Einheit samt Zeichen, ohne „≈“: „17,4 °KMW“, „85,7 °Oe“, „20,0 °Bx“ */
+export function wertText(m: Mostgewicht, einheit: MostgewichtEinheit, kmwStellen: 1 | 2 = KMW_STELLEN): string {
+  if (einheit === 'kmw') return `${formatKmw(m.kmw, kmwStellen)} °KMW`
+  if (einheit === 'brix') return `${formatBrix(brixVon(m))} ${BRIX_ZEICHEN}`
+  return `${formatOechsle(m.oechsle)} °Oe`
 }

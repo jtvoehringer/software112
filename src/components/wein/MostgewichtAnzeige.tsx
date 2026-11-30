@@ -2,16 +2,17 @@
 
 // Mostgewicht anzeigen – KAN-128 Teil A, S4 (26.09.2026)
 //
-// Beide Werte wie gespeichert (nichts neu gerechnet, nur ein fehlender Wert aus dem Messwert), die
+// Zwei Werte wie gespeichert (nichts neu gerechnet, nur ein fehlender Wert aus dem Messwert), die
 // bevorzugte Einheit des Betriebs zuerst, der umgerechnete Wert mit „≈“ und gedämpft:
 // „17,4 °KMW · ≈ 85,7 °Oe“ bzw. „84,0 °Oe · ≈ 17,09 °KMW“. °KMW mit weniger Stellen als
-// gespeichert wird abgerundet (Entscheidung 8), °Oe mit einer Stelle. Exporte zeigen dagegen immer
+// gespeichert wird abgerundet (Entscheidung 8), °Oe mit einer Stelle. Brix (KAN-488) steht zuerst, wenn
+// in Brix gemessen wurde oder der Betrieb Brix bevorzugt – der zweite Wert ist dann °KMW:
+// „20,0 °Bx · ≈ 17,28 °KMW“ (anzeigeEinheiten). Exporte zeigen dagegen immer
 // °KMW vor °Oe (eigene Spalten, lib/csv).
 
 import { Fragment } from 'react'
-import { EINHEIT_ZEICHEN, format, formatKmw, formatOechsle, type MostgewichtEinheit } from '@/lib/wein/mostgewicht'
+import { EINHEIT_ZEICHEN, anzeigeEinheiten, format, wertText, type MostgewichtEinheit } from '@/lib/wein/mostgewicht'
 import { mostgewichtAusGespeichert, type GespeichertesMostgewicht } from '@/lib/wein/mostgewichtFormular'
-import { feldReihenfolge } from '@/lib/wein/mostgewichtEingabe'
 import { useMostgewichtEinheit } from './MostgewichtEinheit'
 
 export default function MostgewichtAnzeige({
@@ -34,13 +35,9 @@ export default function MostgewichtAnzeige({
   const m = mostgewichtAusGespeichert(wert)
   if (!m) return <span className={className}>{leer}</span>
 
-  const teile = feldReihenfolge(zuerst)
+  const teile = anzeigeEinheiten(m, zuerst)
     .slice(0, nurBevorzugt ? 1 : 2)
-    .map(einheit => ({
-      einheit,
-      text: einheit === 'kmw' ? `${formatKmw(m.kmw, kmwStellen)} °KMW` : `${formatOechsle(m.oechsle)} °Oe`,
-      umgerechnet: einheit !== m.einheit,
-    }))
+    .map(einheit => ({ einheit, text: wertText(m, einheit, kmwStellen), umgerechnet: einheit !== m.einheit }))
 
   return (
     <span className={`tabular-nums whitespace-nowrap ${className ?? ''}`}

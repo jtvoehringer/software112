@@ -28,7 +28,7 @@ export type LeseEintrag = {
 }
 
 /** Ein Lesetag an einem Ort; Mostgewicht nur, wenn alle Einträge dieses Tages dasselbe haben */
-export type Lesetag = { datum: string; kmw: number | null; oechsle: number | null; einheit: 'kmw' | 'oechsle' | null }
+export type Lesetag = { datum: string; kmw: number | null; oechsle: number | null; einheit: 'kmw' | 'oechsle' | 'brix' | null }
 
 /** Letzter zulässiger Lesetag im Folgejahr des Jahrgangs (Eiswein), als 'MM-TT' */
 export const LESE_FOLGEJAHR_BIS = '03-31'
@@ -69,7 +69,8 @@ export function lesetageFuerOrt(eintraege: readonly LeseEintrag[], weingartenId:
     const erster = mitWert[0]
     const eindeutig = erster && mitWert.length === liste.length
       && mitWert.every(e => e.kmw === erster.kmw && e.oechsle === erster.oechsle)
-    const einheit = erster?.mostgewicht_einheit === 'oechsle' ? 'oechsle' : erster?.mostgewicht_einheit === 'kmw' ? 'kmw' : null
+    const e = erster?.mostgewicht_einheit
+    const einheit = e === 'oechsle' || e === 'kmw' || e === 'brix' ? e : null
     return eindeutig
       ? { datum, kmw: erster.kmw, oechsle: erster.oechsle, einheit: einheit ?? (erster.kmw != null ? 'kmw' : 'oechsle') }
       : { datum, kmw: null, oechsle: null, einheit: null }

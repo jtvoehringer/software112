@@ -1,10 +1,10 @@
 'use client'
 
-// Mostgewicht-Eingabe in °KMW und °Oe – KAN-128 Teil A, S4 (26.09.2026)
+// Mostgewicht-Eingabe in °KMW, °Oe und °Bx – KAN-128 Teil A, S4 (26.09.2026), Brix seit KAN-488
 //
-// Zwei gekoppelte Felder, die bevorzugte Einheit des Betriebs zuerst (useMostgewichtEinheit, änderbar
-// per Prop). Das zuletzt bearbeitete Feld ist der Messwert, das andere zeigt den umgerechneten Wert
-// mit „≈“ und bleibt eingebbar – wer es überschreibt, misst in dieser Einheit. Beim Öffnen wird
+// Drei gekoppelte Felder, die bevorzugte Einheit des Betriebs zuerst (useMostgewichtEinheit, änderbar
+// per Prop). Das zuletzt bearbeitete Feld ist der Messwert, die anderen zeigen den umgerechneten Wert
+// mit „≈“ und bleiben eingebbar – wer es überschreibt, misst in dieser Einheit. Beim Öffnen wird
 // nichts neu gerechnet (gespeicherter Messwert und Einheit). Regeln und Tests:
 // lib/wein/mostgewichtEingabe.ts, scripts/tests/mostgewicht-eingabe.test.mjs.
 //
@@ -14,7 +14,7 @@
 // Eine ungültige Eingabe setzt setCustomValidity – das Formular lässt sich dann nicht absenden.
 
 import { useEffect, useId, useRef, useState } from 'react'
-import { EINHEIT_ZEICHEN, GRENZ_BAND_OECHSLE, formatKmw, formatOechsle, type Mostgewicht, type MostgewichtEinheit } from '@/lib/wein/mostgewicht'
+import { EINHEIT_ZEICHEN, GRENZ_BAND_OECHSLE, formatKmw, formatOechsle, wertText, type Mostgewicht, type MostgewichtEinheit } from '@/lib/wein/mostgewicht'
 import type { GespeichertesMostgewicht } from '@/lib/wein/mostgewichtFormular'
 import {
   eingabeAendern, eingabeStart, eingabeStufe, feldReihenfolge, grenzfall, stufenwechsel, versteckteWerte,
@@ -57,11 +57,10 @@ export interface MostgewichtEingabeProps {
 }
 
 function signatur(g: GespeichertesMostgewicht | null | undefined): string {
-  return g ? `${g.kmw ?? ''}|${g.oechsle ?? ''}|${g.einheit ?? ''}` : ''
+  return g ? `${g.kmw ?? ''}|${g.oechsle ?? ''}|${g.einheit ?? ''}|${g.brix ?? ''}` : ''
 }
 
-const kmwText = (kmw: number) => `${formatKmw(kmw, 2)} °KMW`
-const oeText = (oe: number) => `${formatOechsle(oe)} °Oe`
+const PLATZHALTER: Record<MostgewichtEinheit, string> = { kmw: '17,4', oechsle: '84', brix: '20,5' }
 
 export default function MostgewichtEingabe({
   name, altesFeld, startwert, anfangsZustand, bevorzugt, label = 'Mostgewicht', onChange, disabled = false, required = false,
@@ -80,10 +79,13 @@ export default function MostgewichtEingabe({
 
   const kmwRef = useRef<HTMLInputElement>(null)
   const oeRef = useRef<HTMLInputElement>(null)
+  const bxRef = useRef<HTMLInputElement>(null)
+  const refs = { kmw: kmwRef, oechsle: oeRef, brix: bxRef }
   useEffect(() => {
     // Ungültige Eingabe blockiert das Absenden (Browser-Validierung vor dem submit-Ereignis)
     kmwRef.current?.setCustomValidity(zustand.gemessen === 'kmw' && zustand.fehler ? zustand.fehler : '')
     oeRef.current?.setCustomValidity(zustand.gemessen === 'oechsle' && zustand.fehler ? zustand.fehler : '')
+    bxRef.current?.setCustomValidity(zustand.gemessen === 'brix' && zustand.fehler ? zustand.fehler : '')
   }, [zustand.gemessen, zustand.fehler])
 
   function aendern(einheit: MostgewichtEinheit, text: string) {
@@ -118,7 +120,7 @@ export default function MostgewichtEingabe({
               <span aria-hidden="true" title={umgerechnet ? 'umgerechnet' : undefined}
                 className={`w-3 text-center text-sm text-s112-muted ${umgerechnet ? '' : 'invisible'}`}>≈</span>
               <input
-                ref={einheit === 'kmw' ? kmwRef : oeRef}
+                ref={refs[einheit]}
                 id={feldId}
                 type="text"
                 inputMode="decimal"
@@ -127,7 +129,7 @@ export default function MostgewichtEingabe({
                 onChange={e => aendern(einheit, e.target.value)}
                 disabled={disabled}
                 required={required && !disabled && gemessen}
-                placeholder={einheit === 'kmw' ? '17,4' : '84'}
+                placeholder={PLATZHALTER[einheit]}
                 aria-invalid={ungueltig || undefined}
                 aria-describedby={`${feldId}-status ${beschreibung}`}
                 className={`w-20 border rounded-lg px-2.5 py-2.5 sm:py-1.5 text-base sm:text-sm tabular-nums focus:outline-hidden focus:ring-2 focus:ring-s112-teal/40 disabled:opacity-60 disabled:cursor-not-allowed ${
@@ -154,7 +156,7 @@ export default function MostgewichtEingabe({
       <p id={ids.hinweis} className="text-[11px] text-s112-tertiary mt-1">
         {zustand.wert
           ? <>Gemessen in {EINHEIT_ZEICHEN[zustand.gemessen]}, ≈ = umgerechnet. Überschreibst du den umgerechneten Wert, gilt er als Messwert.</>
-          : <>In {EINHEIT_ZEICHEN[reihenfolge[0]]} oder {EINHEIT_ZEICHEN[reihenfolge[1]]} eingeben – das andere Feld rechnet mit.</>}
+          : <>In {EINHEIT_ZEICHEN[reihenfolge[0]]}, {EINHEIT_ZEICHEN[reihenfolge[1]]} oder {EINHEIT_ZEICHEN[reihenfolge[2]]} eingeben – die anderen Felder rechnen mit.</>}
       </p>
 
       {zustand.fehler && (
@@ -165,8 +167,10 @@ export default function MostgewichtEingabe({
         <p id={ids.wechsel} role="status" className="text-xs text-s112-warn-fg bg-s112-warn-bg border border-s112-warn/30 rounded-lg px-2.5 py-1.5 mt-1.5">
           <strong className="font-semibold">Stufenwechsel: {qualitaetLabel(wechsel.von)} → {qualitaetLabel(wechsel.nach)}.</strong>{' '}
           Der umgerechnete Wert gilt jetzt als Messwert in {EINHEIT_ZEICHEN[zustand.wert.einheit]}
-          {' '}({zustand.wert.einheit === 'oechsle' ? `${oeText(zustand.wert.oechsle)} = ${kmwText(zustand.wert.kmw)}` : `${kmwText(zustand.wert.kmw)} = ${oeText(zustand.wert.oechsle)}`};
-          {' '}vorher {wechsel.vorher.einheit === 'kmw' ? kmwText(wechsel.vorher.kmw) : oeText(wechsel.vorher.oechsle)} gemessen).
+          {' '}({zustand.wert.einheit === 'kmw'
+            ? `${wertText(zustand.wert, 'kmw')} = ${wertText(zustand.wert, 'oechsle')}`
+            : `${wertText(zustand.wert, zustand.wert.einheit)} = ${wertText(zustand.wert, 'kmw')}`};
+          {' '}vorher {wertText(wechsel.vorher, wechsel.vorher.einheit)} gemessen).
           {' '}Bitte prüfe, ob wirklich in {EINHEIT_ZEICHEN[zustand.wert.einheit]} gemessen wurde.
         </p>
       )}
@@ -176,8 +180,8 @@ export default function MostgewichtEingabe({
           {/* Verglichen wird in °Oe (KAN-134): gemessener °Oe-Wert, sonst der aus °KMW gerechnete */}
           <span className="font-semibold">Grenzfall:</span>{' '}
           {zustand.wert.einheit === 'oechsle'
-            ? oeText(zustand.wert.oechsle)
-            : <>{kmwText(zustand.wert.kmw)} (≈ {oeText(zustand.wert.oechsle)})</>} liegt nahe an der Schwelle
+            ? wertText(zustand.wert, 'oechsle')
+            : <>{wertText(zustand.wert, zustand.wert.einheit)} (≈ {wertText(zustand.wert, 'oechsle')})</>} liegt nahe an der Schwelle
           für {qualitaetLabel(grenz.stufe)} (höchstens {formatOechsle(GRENZ_BAND_OECHSLE)} °Oe entfernt;
           {' '}{formatKmw(grenz.schwelleKmw, 1)} °KMW ≙ {formatOechsle(grenz.schwelleOechsle)} °Oe
           {grenz.bkiTabelle ? (

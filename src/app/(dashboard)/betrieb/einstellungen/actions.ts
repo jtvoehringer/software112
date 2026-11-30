@@ -200,7 +200,7 @@ export async function saveKellerwirtschaftOwn(formData: FormData) {
   const auth = await requireOwnTenant()
   if ('error' in auth) return { error: auth.error }
   const einheit = formData.get('mostgewicht_einheit')
-  if (!istMostgewichtEinheit(einheit)) return { error: 'Bitte wähle °KMW oder °Oe als bevorzugte Einheit.' }
+  if (!istMostgewichtEinheit(einheit)) return { error: 'Bitte wähle °KMW, °Oe oder °Bx als bevorzugte Einheit.' }
   const admin = createSupabaseAdminClient()
 
   const { error } = await (admin.from('tenant_einstellungen') as any).upsert({
