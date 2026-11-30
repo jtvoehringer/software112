@@ -30,7 +30,7 @@ import { HERKUNFT_LABEL } from '@/lib/herkunft'
 import { MeldungsFehler } from './typen'
 import { strasseHausnummer } from '@/lib/adresse/strasse'
 import { Hinweise, datumAT, textOderNull, zahlOderNull } from './ernte_hilfen'
-import { gemessenInText, mostgewichtFuerExport } from './mostgewicht_export'
+import { BRIX_KOPF, gemessenInText, mostgewichtFuerExport } from './mostgewicht_export'
 import { AktionsFehler } from '@/lib/fehler'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -387,6 +387,7 @@ export const SPALTEN_TRAUBENVERKAUF_LISTE: CsvSpalte<TraubenverkaufListenZeile>[
   // Mostgewicht (KAN-128): °KMW vor °Oe, °KMW auf 1 Stelle abgerundet (Entscheidung 8), gemessene Einheit
   { kopf: 'Mostgewicht (°KMW)', typ: 'dezimal', stellen: STELLEN.kmwBki, wert: z => listenMostgewicht(z).kmw },
   { kopf: 'Mostgewicht (°Oe)', typ: 'dezimal', stellen: STELLEN.oechsle, wert: z => listenMostgewicht(z).oechsle },
+  { kopf: BRIX_KOPF, typ: 'dezimal', stellen: STELLEN.brix, wert: z => listenMostgewicht(z).brix },
   { kopf: 'Mostgewicht gemessen in', typ: 'text', wert: z => gemessenInText(listenMostgewicht(z).einheit) },
   { kopf: 'Qualitätsstufe', typ: 'text', wert: z => z.qualitaet },
   { kopf: 'Gesundheit (G/K)', typ: 'code', wert: z => z.gesundheit },

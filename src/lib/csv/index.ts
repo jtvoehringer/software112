@@ -171,7 +171,8 @@ export const PROFIL_BMD: CsvProfil = Object.freeze({
  *  Stellen als gespeichert: die Ladefunktion rundet °KMW vorher AB (KAN-128, Entscheidung 8;
  *  lib/behoerden/mostgewicht_export.ts), sonst rundete csvText() kaufmännisch über die Schwelle.
  *  oechsle: 1 = °Oe wie gespeichert (numeric(5,1), KAN-128 Entscheidung 9); die BKI-EDV-Liste gibt
- *  den Wert ohne Nachkomma-Null aus (stellen: 'roh', 80 → „80“, 83,5 → „83,5“). */
+ *  den Wert ohne Nachkomma-Null aus (stellen: 'roh', 80 → „80“, 83,5 → „83,5“).
+ *  brix: 1 = Brix wie gespeichert (numeric(4,1), KAN-488) bzw. aus °Oe umgerechnet (°Oe ÷ 4,25). */
 export const STELLEN = Object.freeze({
   betrag: 2,
   liter: 2,
@@ -183,6 +184,7 @@ export const STELLEN = Object.freeze({
   kmw: 2,
   kmwBki: 1,
   oechsle: 1,
+  brix: 1,
   ganzzahl: 0,
 })
 

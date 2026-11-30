@@ -124,6 +124,25 @@ befunde as (
     left join (select auftrag_position_id, sum(menge) as summe from public.auftrag_lieferungen where zurueckgenommen_am is null group by 1) x
            on x.auftrag_position_id = p.id
    where p.geliefert <> coalesce(x.summe, 0)
+  union all
+  -- KAN-488: in Brix gemessenes Mostgewicht – Brix-Wert und °Oe (= 4,25 × Brix, auf 0,1) müssen zusammenpassen
+  -- (der Abgleich-Trigger hält das; ein Treffer heißt, die Zeile wurde an ihm vorbei geschrieben). Die Formel steht
+  -- hier ausgeschrieben, damit das Skript auch mit einer nur lesenden Rolle läuft (s112_oechsle_aus_brix ist gesperrt).
+  select m.tenant_id, 'fehler', 'brix_passt_nicht', 'Mostgewicht in Brix: Brix-Wert und °Oe passen nicht zusammen',
+         m.quelle || ' · ' || coalesce(m.brix::text, 'ohne Brix') || ' °Bx / ' || coalesce(m.oechsle::text, '–') || ' °Oe / ' || coalesce(m.kmw::text, '–') || ' °KMW'
+    from (
+      select tenant_id, 'Charge ' || coalesce(name, id::text) as quelle, brix, oechsle, kmw from public.weinausbau where mostgewicht_einheit = 'brix'
+      union all
+      select tenant_id, 'Zukauf vom ' || datum, brix, oechsle, kmw from public.zukauf_posten where mostgewicht_einheit = 'brix'
+      union all
+      select tenant_id, 'Pressung vom ' || datum, brix, oechsle, kmw_grad from public.pressungen where mostgewicht_einheit = 'brix'
+      union all
+      select tenant_id, 'Traubenverkauf vom ' || datum, brix, oechsle, kmw_grad from public.traubenverkauf where mostgewicht_einheit = 'brix'
+      union all
+      select tenant_id, 'Reifemessung vom ' || datum, brix, oechsle, kmw from public.reifemessungen where mostgewicht_einheit = 'brix'
+    ) m
+   where m.brix is null
+      or m.oechsle is distinct from round(m.brix * 4.25, 1)
 )
 select b.name as betrieb, x.schwere, x.pruefung, x.text, count(*) as anzahl,
        string_agg(x.beispiel, ' | ' order by x.beispiel) filter (where x.rn <= 5) as beispiele
