@@ -723,7 +723,8 @@
 "storniert_am",
 "storniert_von",
 "storniert_von_name",
-"storno_grund"
+"storno_grund",
+"brix"
 ],
 "export_dokumente": [
 "id",
@@ -1591,7 +1592,8 @@
 "storniert_am",
 "storniert_von",
 "storniert_von_name",
-"storno_grund"
+"storno_grund",
+"brix"
 ],
 "pressungen": [
 "id",
@@ -1613,7 +1615,8 @@
 "maische_nr",
 "maische_beginn",
 "maische_behaelter_id",
-"maische_offen"
+"maische_offen",
+"brix"
 ],
 "profiles": [
 "id",
@@ -2145,7 +2148,8 @@
 "storniert_von",
 "storniert_von_name",
 "storno_grund",
-"partner_daten"
+"partner_daten",
+"brix"
 ],
 "user_email_connections": [
 "id",
@@ -2315,7 +2319,8 @@
 "storno_grund",
 "kmw",
 "oechsle",
-"mostgewicht_einheit"
+"mostgewicht_einheit",
+"brix"
 ],
 "weinausbau": [
 "id",
@@ -2349,7 +2354,8 @@
 "erzeugnis",
 "zusatzbezeichnung",
 "land_iso",
-"chargennummer"
+"chargennummer",
+"brix"
 ],
 "weinausbau_weingaerten": [
 "id",
@@ -2516,7 +2522,8 @@
 "zusatzbezeichnung",
 "land_iso",
 "tbs_nummer_lieferant",
-"tbs_jahr_lieferant"
+"tbs_jahr_lieferant",
+"brix"
 ],
 "reifemessungen": [
 "id",
@@ -2530,7 +2537,8 @@
 "ph_wert",
 "notizen",
 "created_at",
-"updated_at"
+"updated_at",
+"brix"
 ],
 "sonstige_artikel_bewegungen": [
 "id",
