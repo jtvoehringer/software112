@@ -164,20 +164,21 @@ export function herkunftAus(text: string): string | null | 'unbekannt' {
   return herkunftKnotenTolerant(t)?.code ?? 'unbekannt'
 }
 
-/** Mostgewicht-Zelle: Wert, ggf. mit Einheit („19,2 °KMW“, „92 Oe“), und Einheiten-Spalte */
-export function mostgewichtAusZellen(wertRoh: string, einheitRoh: string): { wert: string; einheit: 'kmw' | 'oechsle'; einheitAngenommen: boolean } | { fehler: string } | null {
+/** Mostgewicht-Zelle: Wert, ggf. mit Einheit („19,2 °KMW“, „92 Oe“, „20,5 Brix“ – KAN-488), und Einheiten-Spalte */
+export function mostgewichtAusZellen(wertRoh: string, einheitRoh: string): { wert: string; einheit: 'kmw' | 'oechsle' | 'brix'; einheitAngenommen: boolean } | { fehler: string } | null {
   let wert = wertRoh.trim()
   let einheitText = einheitRoh.trim()
-  const m = /^([\d.,\s]+?)\s*(°?\s*(?:kmw|klosterneuburger|oe|öchsle|oechsle))$/i.exec(wert)
+  const m = /^([\d.,\s]+?)\s*(°?\s*(?:kmw|klosterneuburger|oe|öchsle|oechsle|bx|brix))$/i.exec(wert)
   if (m) { wert = m[1].trim(); einheitText = einheitText || m[2] }
   if (!wert) return einheitText ? { fehler: 'Einheit des Mostgewichts ohne Messwert.' } : null
   const l = lose(einheitText)
-  let einheit: 'kmw' | 'oechsle'
+  let einheit: 'kmw' | 'oechsle' | 'brix'
   let angenommen = false
   if (!l) { einheit = 'kmw'; angenommen = true }
   else if (['kmw', 'klosterneuburger', 'klosterneuburgermostwaage'].includes(l)) einheit = 'kmw'
   else if (['oe', 'oechsle', 'ochsle'].includes(l)) einheit = 'oechsle'
-  else return { fehler: `Einheit des Mostgewichts „${einheitText}“ unbekannt – bitte °KMW oder °Oe.` }
+  else if (['bx', 'brix'].includes(l)) einheit = 'brix'
+  else return { fehler: `Einheit des Mostgewichts „${einheitText}“ unbekannt – bitte °KMW, °Oe oder °Bx (Brix).` }
   return { wert, einheit, einheitAngenommen: angenommen }
 }
 
@@ -299,7 +300,7 @@ export type TankEingabe = {
   angabe: QualitaetsAngabe
   weinart: 'weiss' | 'rot' | 'rose' | null
   herkunftCode: string | null
-  mostgewicht: { wert: string; einheit: 'kmw' | 'oechsle' } | null
+  mostgewicht: { wert: string; einheit: 'kmw' | 'oechsle' | 'brix' } | null
   pruefnummer: string | null
   notiz: string | null
 }

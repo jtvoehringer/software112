@@ -127,8 +127,8 @@ describe('mostgewichtAusFormular()', () => {
 
   test('ungültig: Einheit fehlt, Bereich, Text, Datei – Fehler mit Bezeichnung', () => {
     const faelle = [
-      [{ mg_wert: '84' }, /°KMW oder °Oe/],
-      [{ mg_wert: '84', mg_einheit: 'brix' }, /°KMW oder °Oe/],
+      [{ mg_wert: '84' }, /°KMW, °Oe oder °Bx/],
+      [{ mg_wert: '84', mg_einheit: 'babo' }, /°KMW, °Oe oder °Bx/],
       [{ mg_wert: '61', mg_einheit: 'kmw' }, /zwischen 0 und 60 °KMW/],
       [{ mg_wert: '350,1', mg_einheit: 'oechsle' }, /zwischen 0 und 350 °Oe/],
       [{ mg_wert: '-3', mg_einheit: 'kmw' }, /nicht negativ/],
@@ -167,23 +167,24 @@ describe('Eingabe: Start ohne Neuberechnung', () => {
   test('gespeicherter Messwert wie gespeichert, das andere Feld mit voller Genauigkeit', () => {
     const z = eingabeStart({ kmw: 16.99, oechsle: 83.5, einheit: 'kmw' }, 'oechsle')
     assert.equal(z.gemessen, 'kmw')
-    assert.deepEqual(z.text, { kmw: '16,99', oechsle: '83,5' })
+    assert.deepEqual(z.text, { kmw: '16,99', oechsle: '83,5', brix: '19,6' })   // Brix umgerechnet (KAN-488)
     assert.equal(z.bearbeitet, false)
-    assert.deepEqual(eingabeStart({ kmw: 17.09, oechsle: 84, einheit: 'oechsle' }, 'kmw').text, { kmw: '17,09', oechsle: '84' })
-    assert.deepEqual(eingabeStart({ kmw: 17.4, oechsle: 85.7, einheit: 'kmw' }, 'kmw').text, { kmw: '17,4', oechsle: '85,7' })
-    assert.deepEqual(eingabeStart({ kmw: 17, oechsle: 83.5, einheit: 'kmw' }, 'kmw').text, { kmw: '17,0', oechsle: '83,5' })
+    assert.deepEqual(eingabeStart({ kmw: 17.09, oechsle: 84, einheit: 'oechsle' }, 'kmw').text, { kmw: '17,09', oechsle: '84', brix: '19,8' })
+    assert.deepEqual(eingabeStart({ kmw: 17.4, oechsle: 85.7, einheit: 'kmw' }, 'kmw').text, { kmw: '17,4', oechsle: '85,7', brix: '20,2' })
+    assert.deepEqual(eingabeStart({ kmw: 17, oechsle: 83.5, einheit: 'kmw' }, 'kmw').text, { kmw: '17,0', oechsle: '83,5', brix: '19,6' })
     // abweichender gespeicherter °Oe wird gezeigt, nicht neu gerechnet
     assert.equal(eingabeStart({ kmw: 17, oechsle: 81.6, einheit: 'kmw' }, 'kmw').text.oechsle, '81,6')
   })
 
   test('ohne Wert: leere Felder, gemessen = bevorzugte Einheit, Reihenfolge bevorzugt zuerst', () => {
     const z = eingabeStart(null, 'oechsle')
-    assert.deepEqual(z.text, { kmw: '', oechsle: '' })
+    assert.deepEqual(z.text, { kmw: '', oechsle: '', brix: '' })
     assert.equal(z.gemessen, 'oechsle')
     assert.equal(z.wert, null)
     assert.deepEqual(versteckteWerte(z), { wert: '', einheit: 'oechsle', kmw: '' })
-    assert.deepEqual(feldReihenfolge('oechsle'), ['oechsle', 'kmw'])
-    assert.deepEqual(feldReihenfolge('kmw'), ['kmw', 'oechsle'])
+    assert.deepEqual(feldReihenfolge('oechsle'), ['oechsle', 'kmw', 'brix'])
+    assert.deepEqual(feldReihenfolge('kmw'), ['kmw', 'oechsle', 'brix'])
+    assert.deepEqual(feldReihenfolge('brix'), ['brix', 'kmw', 'oechsle'])
   })
 
   test('Öffnen und Speichern ohne Änderung ändert nichts (73 °Oe, 94,2 °Oe, 14,9 °KMW)', () => {
@@ -217,14 +218,14 @@ describe('Eingabe: gekoppelte Felder', () => {
   test('°Oe eingeben → °KMW umgerechnet, °Oe gemessen', () => {
     const z = eingabeAendern(eingabeStart(null, 'oechsle'), 'oechsle', '84')
     assert.deepEqual(z.wert, { kmw: 17.09, oechsle: 84, einheit: 'oechsle' })
-    assert.deepEqual(z.text, { oechsle: '84', kmw: '17,09' })
+    assert.deepEqual(z.text, { oechsle: '84', kmw: '17,09', brix: '19,8' })
     assert.equal(z.gemessen, 'oechsle')
     assert.deepEqual(versteckteWerte(z), { wert: '84', einheit: 'oechsle', kmw: '17.09' })
   })
 
   test('°KMW eingeben → ≈ °Oe mit einer Stelle', () => {
     const z = eingabeAendern(eingabeStart(null, 'kmw'), 'kmw', '17,4')
-    assert.deepEqual(z.text, { kmw: '17,4', oechsle: '85,7' })
+    assert.deepEqual(z.text, { kmw: '17,4', oechsle: '85,7', brix: '20,2' })
     assert.equal(feldText('oechsle', ausMessung(17.4, 'kmw')), '85,7')
     assert.equal(feldText('oechsle', ausMessung(17.8, 'kmw')), '87,8')
   })
@@ -240,9 +241,9 @@ describe('Eingabe: gekoppelte Felder', () => {
   })
 
   test('Leeren = gelöscht: beide Felder leer, Action setzt beide Spalten NULL (auch über das ≈-Feld)', () => {
-    for (const feld of ['oechsle', 'kmw']) {
+    for (const feld of ['oechsle', 'kmw', 'brix']) {
       const z = eingabeAendern(eingabeStart({ kmw: 17.09, oechsle: 84, einheit: 'oechsle' }, 'kmw'), feld, '')
-      assert.deepEqual(z.text, { kmw: '', oechsle: '' })
+      assert.deepEqual(z.text, { kmw: '', oechsle: '', brix: '' })
       assert.equal(z.wert, null)
       assert.equal(z.fehler, null)
       const r = mostgewichtAusFormular(formular(z, 'mg', 'klosterneuburger'), 'mg')
@@ -413,7 +414,7 @@ describe('Sammelerfassung: Grundstückszeile zu- und wieder aufklappen (Review 2
     // gültig: gleiche Felder, Speichern ohne Änderung ergibt denselben Wert
     let { zeile } = tippen(eingabeStart(null, 'oechsle'), ZEILE_OHNE_MOSTGEWICHT, 'oechsle', ['8', '84'])
     let wieder = zeile.zustand                                  // anfangsZustand der neu eingeblendeten Komponente
-    assert.deepEqual(wieder.text, { oechsle: '84', kmw: '17,09' })
+    assert.deepEqual(wieder.text, { oechsle: '84', kmw: '17,09', brix: '19,8' })
     assert.deepEqual(mostgewichtAusFormular(formular(wieder), 'mg').wert, zeile.wert)
     // ungültig: Text und Fehler stehen wieder da (kein unsichtbarer, veralteter Fehler beim Absenden)
     ;({ zeile } = tippen(wieder, zeile, 'oechsle', ['84,05']))
@@ -472,7 +473,7 @@ describe('Verdrahtung (Quelltext)', () => {
     assert.match(fn, /count === 0/)
     assert.match(fn, /tenantKopfInvalidieren\(tenantId\)/)
     // Seite lädt den Wert, Tab Betrieb schreibt ihn, Checkliste zeigt ihn
-    assert.match(quelle('src/app/(dashboard)/admin/mandanten/[id]/page.tsx'), /mostgewicht_einheit: s\?\.mostgewicht_einheit === 'oechsle' \? 'oechsle' : 'kmw'/)
+    assert.match(quelle('src/app/(dashboard)/admin/mandanten/[id]/page.tsx'), /mostgewicht_einheit: s\?\.mostgewicht_einheit === 'oechsle' \|\| s\?\.mostgewicht_einheit === 'brix' \? s\.mostgewicht_einheit : 'kmw'/)
     const c = quelle('src/app/(dashboard)/admin/mandanten/[id]/MandantDetailClient.tsx')
     assert.match(c, /await saveKellerwirtschaftAdmin\(tenant\.id, fd\)/)
     assert.match(c, /name="mostgewicht_einheit"/)

@@ -381,7 +381,7 @@ export async function saveBetriebEinstellungen(tenantId: string, formData: FormD
 export async function saveKellerwirtschaftAdmin(tenantId: string, formData: FormData) {
   await assertSystemAdmin(tenantId)
   const einheit = formData.get('mostgewicht_einheit')
-  if (!istMostgewichtEinheit(einheit)) throw new AktionsFehler('Bitte wähle °KMW oder °Oe als bevorzugte Einheit.')
+  if (!istMostgewichtEinheit(einheit)) throw new AktionsFehler('Bitte wähle °KMW, °Oe oder °Bx als bevorzugte Einheit.')
   const admin = createSupabaseAdminClient()
 
   const { error, count } = await (admin.from('tenant_einstellungen') as any)

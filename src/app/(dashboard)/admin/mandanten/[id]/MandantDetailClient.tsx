@@ -909,6 +909,7 @@ function BetriebTab({ tenant, settings }: { tenant: TenantDetail; settings: Tena
 const MOSTGEWICHT_EINHEIT_OPTS: { value: MostgewichtEinheit; label: string; text: string }[] = [
   { value: 'kmw',     label: '°KMW (Klosterneuburger Mostwaage)', text: 'Einheit des österreichischen Weingesetzes – Standard.' },
   { value: 'oechsle', label: '°Oe (Öchsle)',                      text: 'Wenn der Betrieb meist in Öchsle misst, z. B. mit Dichtemesser oder Öchsle-Refraktometer.' },
+  { value: 'brix',    label: '°Bx (Brix)',                        text: 'Wenn der Betrieb meist mit einem Brix-Refraktometer misst. Umrechnung: °Oe = 4,25 × Brix, °KMW daraus.' },
 ]
 
 function KellerwirtschaftAbschnitt({ tenant, settings }: { tenant: TenantDetail; settings: TenantSettings }) {
@@ -1599,8 +1600,8 @@ function ChecklisteTab({ tenant, settings, members }: {
           hint="→ Tab Benutzer: Benutzer einladen. Der eingeladene Benutzer erhält eine E-Mail von Supabase." />
         {/* KAN-134: hat immer einen Wert (Standard °KMW) – daher nur Anzeige mit Hinweis, kein offener Punkt */}
         <CheckItem ok
-          label={`Mostgewicht-Einheit: ${settings.mostgewicht_einheit === 'oechsle' ? '°Oe (Öchsle)' : '°KMW (Standard)'}`}
-          info="→ Tab Betrieb, Abschnitt „Kellerwirtschaft“: mit dem Betrieb abstimmen, ob er in °KMW oder °Oe misst – Formulare und Listen zeigen diese Einheit zuerst." />
+          label={`Mostgewicht-Einheit: ${settings.mostgewicht_einheit === 'oechsle' ? '°Oe (Öchsle)' : settings.mostgewicht_einheit === 'brix' ? '°Bx (Brix)' : '°KMW (Standard)'}`}
+          info="→ Tab Betrieb, Abschnitt „Kellerwirtschaft“: mit dem Betrieb abstimmen, ob er in °KMW, °Oe oder °Bx (Brix) misst – Formulare und Listen zeigen diese Einheit zuerst." />
         {settings.modul_newsletter && (
           <>
             <CheckItem ok={hasBrevo}

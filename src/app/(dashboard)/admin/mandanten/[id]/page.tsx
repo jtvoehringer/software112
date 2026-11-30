@@ -330,7 +330,7 @@ export default async function MandantDetailPage({ params }: { params: Promise<{ 
     bawb_kennung:        s?.bawb_kennung ?? null,
     bawb_passwort:       geheimMaskiert(s?.bawb_passwort),   // KAN-135: nur „hinterlegt ja/nein“, nie der Klartext
     assistent_aktiv:     !!(s?.assistent_aktiv),
-    mostgewicht_einheit: s?.mostgewicht_einheit === 'oechsle' ? 'oechsle' : 'kmw',
+    mostgewicht_einheit: s?.mostgewicht_einheit === 'oechsle' || s?.mostgewicht_einheit === 'brix' ? s.mostgewicht_einheit : 'kmw',
   }
 
   const members: TenantMember[] = ((memberships ?? []) as R[]).map(m => ({

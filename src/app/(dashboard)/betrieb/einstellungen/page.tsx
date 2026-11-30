@@ -156,7 +156,7 @@ export default async function MeinBetriebPage() {
     rechnung_fusstext: s?.rechnung_fusstext ?? null,
     bawb_kennung:      s?.bawb_kennung ?? null,
     bawb_passwort:     geheimMaskiert(s?.bawb_passwort),   // KAN-135: nur „hinterlegt ja/nein“, nie der Klartext
-    mostgewicht_einheit: s?.mostgewicht_einheit === 'oechsle' ? 'oechsle' : 'kmw',
+    mostgewicht_einheit: s?.mostgewicht_einheit === 'oechsle' || s?.mostgewicht_einheit === 'brix' ? s.mostgewicht_einheit : 'kmw',
     paket:             paketAusPlan(t.stripe_plan) ?? null,
     stripe_status:     t.stripe_status ?? null,
     buchhaltungsart:   s?.buchhaltungsart === 'doppik' ? 'doppik' : 'ea',

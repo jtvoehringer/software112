@@ -1,4 +1,4 @@
--- @bereich: Mostgewicht – Brix als dritte gemessene Einheit (KAN-488 Teil 1)
+-- @bereich: Mostgewicht – Brix als dritte gemessene Einheit (KAN-488 Teil 1 und 2)
 -- @ziel: Eine Brix-Messung füllt °Oe (= 4,25 × Brix) und °KMW (aus °Oe wie bei jeder Öchsle-Messung); eine Messung in
 -- @ziel: °KMW oder °Oe lässt die Brix-Spalte leer. Der Wechsel der Einheit, das Löschen und die Kopie der Kellerkette
 -- @ziel: (Einheit brix mit °Oe, ohne Brix) bleiben stimmig. Außerhalb 0–80 °Bx lehnt die Datenbank ab. Alle acht
@@ -103,6 +103,14 @@ BEGIN
   UPDATE public.weinausbau SET brix = 19.5, mostgewicht_einheit = 'brix', kmw = NULL, oechsle = NULL WHERE id = v_c1;
   EXECUTE format(c_aus, v_c1) INTO v_txt;
   v_erg := v_erg || pg_temp.s112_erwarte('app_brix_mit_einheit', v_txt, '16.88/82.9/brix/19.5');
+  -- KAN-488 Teil 2: App und RPCs schreiben °KMW, °Oe und die Einheit, die Brix-Spalte nicht – der Messwert 19,5 → 21 °Bx
+  -- kommt als neues °Oe und die Brix-Spalte folgt (vorher gewann der alte Brix-Wert und die Änderung ging verloren)
+  UPDATE public.weinausbau SET kmw = 18.09, oechsle = 89.3, mostgewicht_einheit = 'brix' WHERE id = v_c1;
+  EXECUTE format(c_aus, v_c1) INTO v_txt;
+  v_erg := v_erg || pg_temp.s112_erwarte('app_brix_neuer_wert_ohne_spalte', v_txt, '18.09/89.3/brix/21.0');
+  UPDATE public.weinausbau SET kmw = 18.09, oechsle = 89.3, mostgewicht_einheit = 'brix' WHERE id = v_c1;
+  EXECUTE format(c_aus, v_c1) INTO v_txt;
+  v_erg := v_erg || pg_temp.s112_erwarte('app_brix_unveraendert', v_txt, '18.09/89.3/brix/21.0');
   UPDATE public.weinausbau SET brix = NULL WHERE id = v_c3;
   EXECUTE format(c_aus, v_c3) INTO v_txt;
   v_erg := v_erg || pg_temp.s112_erwarte('nur_brix_leer_haelt_oechsle', v_txt, '17.36/85.4/oechsle/-');
@@ -129,5 +137,5 @@ BEGIN
     pg_temp.s112_versuch(format('UPDATE public.weinausbau SET brix = 21, mostgewicht_einheit = %L, kmw = NULL, oechsle = NULL WHERE id = %L', 'brix', v_c2)), 'k1');
   -- (s112_versuch rollt den Versuch zurück – k1 heißt: eine Zeile geändert, der Abgleich lief ohne Rechtefehler)
 
-  PERFORM pg_temp.s112_ende(c_datei, v_erg, v_t0, 27);
+  PERFORM pg_temp.s112_ende(c_datei, v_erg, v_t0, 29);
 END $test$;

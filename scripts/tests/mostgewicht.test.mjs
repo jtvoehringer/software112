@@ -474,7 +474,7 @@ describe('(5) parseEingabe und ungültige Werte', () => {
   })
 
   test('unbekannte Einheit wirft', () => {
-    assert.throws(() => parseEingabe('17', 'brix'), RangeError)
+    assert.throws(() => parseEingabe('17', 'babo'), RangeError)
     assert.equal(istMostgewichtEinheit('kmw'), true)
     assert.equal(istMostgewichtEinheit('oechsle'), true)
     assert.equal(istMostgewichtEinheit('Oechsle'), false)
@@ -491,7 +491,7 @@ describe('(5) parseEingabe und ungültige Werte', () => {
     assert.throws(() => ausMessung(350.1, 'oechsle'), RangeError)
     assert.throws(() => ausMessung(351.6, 'oechsle'), RangeError)
     assert.throws(() => ausMessung('17', 'kmw'), RangeError)
-    assert.throws(() => ausMessung(17, 'brix'), RangeError)
+    assert.throws(() => ausMessung(17, 'babo'), RangeError)
     assert.deepEqual(ausMessung(0, 'kmw'), { kmw: 0, oechsle: 0, einheit: 'kmw' })
     // B am Rand: f(0,01) = 0,0454 rundet auf 0,0 °Oe – größter °KMW-Wert dazu ist 0,01 (SQL ebenso)
     assert.deepEqual(ausMessung(0, 'oechsle'), { kmw: 0.01, oechsle: 0, einheit: 'oechsle' })
