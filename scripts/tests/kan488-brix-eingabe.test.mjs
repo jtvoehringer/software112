@@ -170,6 +170,7 @@ describe('KAN-488 Teil 2: Eingabe mit drei gekoppelten Feldern', () => {
     assert.match(c, /const refs = \{ kmw: kmwRef, oechsle: oeRef, brix: bxRef \}/)
     assert.match(c, /bxRef\.current\?\.setCustomValidity\(zustand\.gemessen === 'brix' && zustand\.fehler \? zustand\.fehler : ''\)/)
     assert.match(c, /brix: '20,5'/)
+    assert.match(c, /text-right tabular-nums/, 'Zahlen rechtsbündig (Abnahme 01.12.2026)')
   })
 })
 
