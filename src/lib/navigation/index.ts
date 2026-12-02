@@ -226,6 +226,8 @@ const NAV: NavGroup[] = [
       { href: '/hilfe/support',        label: 'Support',           keywords: 'hilfe kontakt premium-support telefon anfrage problem melden' },
       { href: '/profil',               label: 'Profil',            keywords: 'passwort name' },
       { href: '/betrieb/einstellungen', label: 'Mein Betrieb',     adminOnly: true, keywords: 'einstellungen branding benutzer bawb' },
+      // KAN-489: Rechnungen des Plattformbetreibers an den Betrieb (Stripe), nur Betriebsleitung
+      { href: '/betrieb/rechnungen',   label: 'Abo & Rechnungen',  adminOnly: true, keywords: 'abo rechnung rechnungen pdf download paket zahlung stripe abrechnung monatlich' },
       // Administration: nur system_admin bzw. Sandbox-Sonderfreigabe (s.u.)
       { href: '/admin/mandanten',      label: 'Mandanten',         adminOnly: true, keywords: 'administration tenants' },
       { href: '/admin/gemeinschaften', label: 'Gemeinschaften', adminOnly: true, keywords: 'administration gebinde freigabe partner keller kellergemeinschaft crm kontakte gemeinsam' },
