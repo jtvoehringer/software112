@@ -1,6 +1,9 @@
 {
   "hinweis": "KAN-455: Lesebereich je API-Route (src/app/api/<pfad>/route.ts). Wert = Bereich bzw. Liste von Bereichen (alle nötig) – der Handler ruft leseKonflikt(membership, …) aus src/lib/api/lesebereich.ts auf – oder { \"ausnahme\": \"<Grund ≥ 15 Zeichen>\" }. scripts/check-lesebereich-routen.js prüft jede Route (prebuild).",
   "routen": {
+    "abo/rechnungen/[id]/pdf": {
+      "ausnahme": "Abo-Rechnung des eigenen Betriebs von Stripe – Bereich allgemein, nur Betriebsleitung (KAN-489)"
+    },
     "assistent/chat": [
       "ki",
       "keller"

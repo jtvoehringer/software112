@@ -59,8 +59,12 @@ Die Preise in Schritt 2 und 2b sind **Nettopreise**. Die Umsatzsteuer kommt übe
 - **Kunden-E-Mails**: Stripe → Einstellungen → Abrechnung → Kunden-E-Mails: „Rechnungen und Belege bei erfolgreicher
   Zahlung senden“ einschalten – sonst bekommt der Kunde keine Rechnung per E-Mail.
 - **Rechnungsverlauf** im Kundenportal: Stripe → Einstellungen → Abrechnung → Kundenportal: „Rechnungsverlauf“
-  aktivieren. Der Betrieb erreicht das Portal über „Abo & Zahlung“ → „Zahlungsdaten verwalten“; eine eigene
-  Rechnungsliste in software:112 gibt es nicht.
+  aktivieren. Der Betrieb erreicht das Portal über „Abo & Zahlung“ → „Zahlungsdaten verwalten“.
+- **Rechnungsliste in software:112** (KAN-489): System → „Abo & Rechnungen“ (`/betrieb/rechnungen`, nur Betriebsleitung)
+  zeigt die Rechnungen des Stripe-Kunden des aktiven Betriebs live aus Stripe (Zeitraum, Nummer, Datum, netto/USt/brutto,
+  Status) mit PDF je Rechnung über `/api/abo/rechnungen/<id>/pdf`. Keine eigene Tabelle – ohne `STRIPE_SECRET_KEY` bzw.
+  ohne Stripe-Kunden steht dort „noch keine Abo-Rechnungen“. Submandanten sehen nur den Verweis auf den Hauptmandanten;
+  Gutschriften (Credit Notes) bleiben im Kundenportal.
 
 **Prüfung im Testmodus:** Paket buchen → die Bezahlseite zeigt z. B. 399,00 € + 79,80 € USt = 478,80 € und das Feld
 für die UID; die Rechnung im Kundenportal weist 20 % USt und die UID aus.

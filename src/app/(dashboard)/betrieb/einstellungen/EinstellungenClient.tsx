@@ -138,7 +138,8 @@ function AboTabOwn({ daten }: { daten: EigeneBetriebsdaten }) {
           Abo &amp; Paket verwalten →
         </Link>
         <p className="text-[11.5px] text-s112-muted">
-          Paket wechseln (sofort wirksam, anteilig abgerechnet), Zahlungsdaten und Rechnungen, Buchhaltungsart umstellen.
+          Paket wechseln (sofort wirksam, anteilig abgerechnet), Zahlungsdaten, Buchhaltungsart umstellen.{' '}
+          <Link href="/betrieb/rechnungen" className="text-s112-blue-700 hover:underline">Abo-Rechnungen ansehen und als PDF laden</Link>
         </p>
       </div>
     </div>
