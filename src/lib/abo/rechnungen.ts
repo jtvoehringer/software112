@@ -52,6 +52,9 @@ export type StripeRechnungRoh = {
   number?: string | null
   status?: string | null
   created?: number | null
+  /** „Date of issue“ am PDF, falls von Hand gesetzt – sonst der Zeitpunkt der Fertigstellung */
+  effective_at?: number | null
+  status_transitions?: { finalized_at?: number | null } | null
   currency?: string | null
   customer?: string | { id?: string | null } | null
   subtotal_excluding_tax?: number | null
@@ -104,11 +107,22 @@ function zeitraum(inv: StripeRechnungRoh): { von: string | null; bis: string | n
   return { von: tagAus(start), bis: tagAus(Math.max(start, ende - 1)) }
 }
 
+/**
+ * Rechnungsdatum wie auf dem PDF: Stripe druckt effective_at bzw. den Zeitpunkt der Fertigstellung – nicht created.
+ * Abo-Rechnungen entstehen als Entwurf und werden rund eine Stunde später fertiggestellt; um Mitternacht läge die
+ * Liste sonst einen Tag vor dem PDF. created nur als Ersatz, falls beides fehlt.
+ */
+export function rechnungsZeitpunkt(inv: StripeRechnungRoh): number | null {
+  const z = inv.effective_at ?? inv.status_transitions?.finalized_at ?? inv.created
+  return typeof z === 'number' && Number.isFinite(z) ? z : null
+}
+
 /** Stripe-Rechnung → Zeile der Liste; null für Entwürfe und Unbekanntes (Stripe hat sie dem Kunden noch nicht gestellt) */
 export function aboRechnungAus(inv: StripeRechnungRoh | null | undefined): AboRechnung | null {
   if (!inv || typeof inv.id !== 'string' || !inv.id) return null
   const status = STATUS_VON_STRIPE[String(inv.status ?? '')]
-  if (!status || typeof inv.created !== 'number') return null
+  const zeitpunkt = rechnungsZeitpunkt(inv)
+  if (!status || zeitpunkt === null) return null
   const brutto = cent(inv.total)
   // netto wie auf der Rechnung ausgewiesen; ältere Rechnungen ohne das Feld: brutto − USt
   const ust = cent(inv.tax)
@@ -117,7 +131,7 @@ export function aboRechnungAus(inv: StripeRechnungRoh | null | undefined): AboRe
   return {
     id: inv.id,
     nummer: (inv.number ?? '').trim() || null,
-    datum: tagAus(inv.created),
+    datum: tagAus(zeitpunkt),
     ...zeitraum(inv),
     netto, ust, brutto,
     offen: status === 'offen' ? cent(inv.amount_remaining) : 0,
@@ -145,6 +159,49 @@ export function pdfAdresseOk(roh: unknown): string | null {
   if (u.protocol !== 'https:' || u.username || u.password) return null
   const host = u.hostname.toLowerCase()
   return host === 'stripe.com' || host.endsWith('.stripe.com') ? u.href : null
+}
+
+/** Obergrenze für ein Rechnungs-PDF (Stripe-Rechnungen haben wenige hundert kB) und Zeitlimit je Abruf */
+export const PDF_MAX_BYTES = 10 * 1024 * 1024
+export const PDF_ZEITLIMIT_MS = 15_000
+const PDF_MAX_WEITERLEITUNGEN = 3
+
+export type PdfAbruf = { ok: true; pdf: ArrayBuffer } | { ok: false; meldung: string }
+type AbrufAntwort = { status: number; ok: boolean; headers: { get(name: string): string | null }; arrayBuffer(): Promise<ArrayBuffer> }
+type AbrufFn = (adresse: string, init: { redirect: 'manual'; cache: 'no-store'; signal?: AbortSignal }) => Promise<AbrufAntwort>
+
+/**
+ * Rechnungs-PDF bei Stripe abholen. Weiterleitungen folgt der Server nur von Hand und nur zu Adressen, die
+ * pdfAdresseOk bestehen (höchstens drei) – nie ungeprüft zu einer Adresse, die eine Antwort vorgibt. Mit Zeitlimit,
+ * Größenbegrenzung und Prüfung, dass wirklich ein PDF kommt (keine HTML-Fehlerseite als PDF ausliefern).
+ */
+export async function holeRechnungsPdf(start: string, abruf: AbrufFn, zeitlimitMs: number = PDF_ZEITLIMIT_MS): Promise<PdfAbruf> {
+  let adresse = pdfAdresseOk(start)
+  for (let schritt = 0; adresse && schritt <= PDF_MAX_WEITERLEITUNGEN; schritt++) {
+    let res: AbrufAntwort
+    try {
+      res = await abruf(adresse, { redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(zeitlimitMs) })
+    } catch {
+      return { ok: false, meldung: 'Das PDF konnte nicht von Stripe geladen werden (keine Antwort). Bitte später erneut versuchen.' }
+    }
+    if (res.status >= 300 && res.status < 400) {
+      const ziel = res.headers.get('location')
+      let naechste: string | null = null
+      try { naechste = ziel ? pdfAdresseOk(new URL(ziel, adresse).href) : null } catch { naechste = null }
+      adresse = naechste
+      continue
+    }
+    if (!res.ok) return { ok: false, meldung: `Das PDF konnte nicht von Stripe geladen werden (HTTP ${res.status}).` }
+    if (Number(res.headers.get('content-length') ?? 0) > PDF_MAX_BYTES) return { ok: false, meldung: 'Das PDF von Stripe ist unerwartet groß.' }
+    let pdf: ArrayBuffer
+    try { pdf = await res.arrayBuffer() } catch {
+      return { ok: false, meldung: 'Das PDF konnte nicht von Stripe geladen werden (Übertragung abgebrochen). Bitte später erneut versuchen.' }
+    }
+    if (pdf.byteLength > PDF_MAX_BYTES) return { ok: false, meldung: 'Das PDF von Stripe ist unerwartet groß.' }
+    if (String.fromCharCode(...new Uint8Array(pdf.slice(0, 5))) !== '%PDF-') return { ok: false, meldung: 'Stripe hat kein PDF geliefert. Bitte später erneut versuchen.' }
+    return { ok: true, pdf }
+  }
+  return { ok: false, meldung: 'Das PDF konnte nicht von Stripe geladen werden (unerwartete Weiterleitung).' }
 }
 
 /** Dateiname des PDFs – nur unkritische Zeichen (Content-Disposition) */

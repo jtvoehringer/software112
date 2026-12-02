@@ -10,7 +10,7 @@ import { pruefeZweiFaktor } from '@/lib/api/zweiFaktor'
 import { getStripe } from '@/lib/stripe/client'
 import { fehlerText } from '@/lib/fehler'
 import { ladeAboKunde, stripeEingerichtet } from '@/lib/abo/rechnungenLaden'
-import { gehoertZuKunde, pdfAdresseOk, rechnungDateiname, rechnungsIdAus, type StripeRechnungRoh } from '@/lib/abo/rechnungen'
+import { gehoertZuKunde, holeRechnungsPdf, pdfAdresseOk, rechnungDateiname, rechnungsIdAus, type StripeRechnungRoh } from '@/lib/abo/rechnungen'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -56,18 +56,11 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const adresse = pdfAdresseOk(rechnung.invoice_pdf)
   if (!adresse) return antwort('Zu dieser Rechnung gibt es kein PDF.', 404)
 
-  let pdf: ArrayBuffer
-  try {
-    const res = await fetch(adresse, { redirect: 'follow', cache: 'no-store' })
-    if (!res.ok) return antwort(`Das PDF konnte nicht von Stripe geladen werden (HTTP ${res.status}).`, 502)
-    pdf = await res.arrayBuffer()
-  } catch (err) {
-    return antwort(`Das PDF konnte nicht von Stripe geladen werden: ${fehlerText(err, 'unbekannter Fehler')}`, 502)
-  }
-  // Stripe liefert unter dieser Adresse das PDF – etwas anderes (z. B. eine HTML-Fehlerseite) nicht als PDF ausgeben
-  if (new TextDecoder('latin1').decode(pdf.slice(0, 5)) !== '%PDF-') return antwort('Stripe hat kein PDF geliefert. Bitte später erneut versuchen.', 502)
+  // Weiterleitungen nur zu Stripe, Zeitlimit, Größenbegrenzung, wirklich ein PDF (lib/abo/rechnungen.ts)
+  const abruf = await holeRechnungsPdf(adresse, (url, init) => fetch(url, init))
+  if (!abruf.ok) return antwort(abruf.meldung, 502)
 
-  return new NextResponse(new Uint8Array(pdf), {
+  return new NextResponse(new Uint8Array(abruf.pdf), {
     status: 200,
     headers: {
       'Content-Type': 'application/pdf',

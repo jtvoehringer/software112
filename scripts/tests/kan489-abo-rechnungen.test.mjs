@@ -32,6 +32,21 @@ describe('KAN-489: Stripe-Rechnung → Zeile der Liste', () => {
     })
   })
 
+  test('Rechnungsdatum wie am PDF: effective_at, sonst Fertigstellung, sonst created (Review-Befund 1)', () => {
+    // Entwurf am 30.11. um 23:30 Wiener Zeit angelegt, eine Stunde später fertiggestellt: 01.12. um 00:30
+    const umMitternacht = monat({ created: s('2026-11-30T22:30:00Z'), status_transitions: { finalized_at: s('2026-11-30T23:30:00Z') } })
+    assert.equal(ar.aboRechnungAus(umMitternacht).datum, '2026-12-01', 'Tag der Fertigstellung, nicht des Entwurfs (30.11.)')
+    assert.equal(ar.aboRechnungAus(monat({ created: s('2026-11-30T22:30:00Z') })).datum, '2026-11-30', 'ohne Fertigstellung: created')
+    const vonHand = monat({ effective_at: s('2026-12-15T10:00:00Z'), status_transitions: { finalized_at: s('2026-12-01T10:00:00Z') } })
+    assert.equal(ar.aboRechnungAus(vonHand).datum, '2026-12-15', 'von Hand gesetztes Rechnungsdatum gewinnt')
+    assert.equal(ar.aboRechnungAus(monat({ created: null, effective_at: null, status_transitions: null })), null)
+    // sortiert wird nach diesem Datum
+    assert.deepEqual(ar.aboRechnungenAus([
+      monat({ id: 'in_frueher', created: s('2026-12-05T10:00:00Z'), status_transitions: { finalized_at: s('2026-12-05T11:00:00Z') } }),
+      monat({ id: 'in_spaeter', created: s('2026-12-01T10:00:00Z'), effective_at: s('2026-12-20T10:00:00Z') }),
+    ]).map(r => r.id), ['in_spaeter', 'in_frueher'])
+  })
+
   test('Status: offen mit Restbetrag, storniert, uneinbringlich – Entwürfe und Unbekanntes erscheinen nicht', () => {
     const offen = ar.aboRechnungAus(monat({ status: 'open', amount_remaining: 47880 }))
     assert.equal(offen.status, 'offen')
@@ -114,6 +129,48 @@ describe('KAN-489: Besitzprüfung und PDF-Adresse (Mandantentrennung)', () => {
       assert.equal(ar.pdfAdresseOk(boese), null, String(boese))
   })
 
+  test('PDF-Abruf: Weiterleitung nur zu Stripe, höchstens drei, Zeitlimit, Größe, wirklich ein PDF (Review-Befund 2)', async () => {
+    const pdf = (text = '%PDF-1.7 inhalt') => new TextEncoder().encode(text).buffer
+    const antwort = (status, { location, body = pdf(), laenge } = {}) => ({
+      status, ok: status >= 200 && status < 300,
+      headers: { get: n => (n === 'location' ? location ?? null : n === 'content-length' ? laenge ?? null : null) },
+      arrayBuffer: async () => body,
+    })
+    const mit = (plan) => { const rufe = []; return { rufe, abruf: async (url, init) => { rufe.push({ url, init }); const a = plan[rufe.length - 1]; if (a instanceof Error) throw a; return a } } }
+    const START = 'https://pay.stripe.com/invoice/acct_1/in_1/pdf?s=ap'
+
+    let f = mit([antwort(200)])
+    const gut = await ar.holeRechnungsPdf(START, f.abruf)
+    assert.equal(gut.ok, true)
+    assert.equal(f.rufe[0].init.redirect, 'manual', 'nie automatisch weiterleiten')
+    assert.ok(f.rufe[0].init.signal, 'mit Zeitlimit')
+
+    f = mit([antwort(302, { location: 'https://files.stripe.com/v1/x.pdf' }), antwort(200)])
+    assert.equal((await ar.holeRechnungsPdf(START, f.abruf)).ok, true)
+    assert.deepEqual(f.rufe.map(r => r.url), [START, 'https://files.stripe.com/v1/x.pdf'])
+    f = mit([antwort(302, { location: '/v1/relativ.pdf' }), antwort(200)])
+    assert.equal((await ar.holeRechnungsPdf(START, f.abruf)).ok, true)
+    assert.equal(f.rufe[1].url, 'https://pay.stripe.com/v1/relativ.pdf')
+
+    for (const ziel of ['https://boese.example/x.pdf', 'http://pay.stripe.com/x.pdf', 'http://169.254.169.254/latest', undefined]) {
+      f = mit([antwort(302, { location: ziel }), antwort(200)])
+      const r = await ar.holeRechnungsPdf(START, f.abruf)
+      assert.equal(r.ok, false, String(ziel))
+      assert.equal(f.rufe.length, 1, `fremdes Ziel ${ziel} wird nicht abgerufen`)
+    }
+    const kette = Array.from({ length: 6 }, () => antwort(302, { location: START }))
+    f = mit(kette)
+    assert.equal((await ar.holeRechnungsPdf(START, f.abruf)).ok, false)
+    assert.equal(f.rufe.length, 4, 'Start + höchstens drei Weiterleitungen')
+
+    assert.equal((await ar.holeRechnungsPdf('https://boese.example/x', mit([antwort(200)]).abruf)).ok, false)
+    assert.match((await ar.holeRechnungsPdf(START, mit([antwort(404)]).abruf)).meldung, /HTTP 404/)
+    assert.match((await ar.holeRechnungsPdf(START, mit([antwort(200, { body: pdf('<html>Fehler</html>') })]).abruf)).meldung, /kein PDF/)
+    assert.match((await ar.holeRechnungsPdf(START, mit([antwort(200, { laenge: String(ar.PDF_MAX_BYTES + 1) })]).abruf)).meldung, /groß/)
+    assert.match((await ar.holeRechnungsPdf(START, mit([antwort(200, { body: new ArrayBuffer(ar.PDF_MAX_BYTES + 1) })]).abruf)).meldung, /groß/)
+    assert.match((await ar.holeRechnungsPdf(START, mit([new Error('Zeitlimit')]).abruf)).meldung, /keine Antwort/)
+  })
+
   test('Dateiname ohne kritische Zeichen', () => {
     assert.equal(ar.rechnungDateiname('S112-0007', 'in_1'), 'software112_Rechnung_S112-0007.pdf')
     assert.equal(ar.rechnungDateiname(null, 'in_1Dezember2026'), 'software112_Rechnung_in_1Dezember2026.pdf')
@@ -180,7 +237,7 @@ describe('KAN-489: Verdrahtung', () => {
     const reihenfolge = [
       'await pruefeZweiFaktor()', 'getCurrentMembership()', '!canAdmin(membership.role)', 'rechnungsIdAus(roh)',
       'ladeAboKunde(supabase, membership.tenantId)', 'invoices.retrieve(id)', '!gehoertZuKunde(rechnung, kunde.kundeId)',
-      'pdfAdresseOk(rechnung.invoice_pdf)', 'await fetch(adresse',
+      'pdfAdresseOk(rechnung.invoice_pdf)', 'await holeRechnungsPdf(adresse',
     ].map(pos)
     assert.deepEqual(reihenfolge, [...reihenfolge].sort((a, b) => a - b), 'Reihenfolge der Prüfungen')
     assert.match(ROUTE, /kunde\.abrechnungUeber \|\| !kunde\.kundeId \|\| !stripeEingerichtet\(\)\) return antwort\(NICHT_GEFUNDEN, 404\)/)
@@ -188,6 +245,12 @@ describe('KAN-489: Verdrahtung', () => {
     assert.match(ROUTE, /'Cache-Control': 'no-store'/)
     assert.doesNotMatch(ROUTE, /export async function (POST|PUT|PATCH|DELETE)/, 'nur lesend')
     assert.doesNotMatch(ROUTE, /redirect\(/, 'kein Weiterleiten auf die Stripe-Adresse')
+    assert.doesNotMatch(ROUTE, /redirect: 'follow'/, 'Weiterleitungen nur geprüft (holeRechnungsPdf)')
+    // Verweis auf die Rechnungen auf /abo nur im Block der Betriebsleitung (Review-Befund 3)
+    const ABO = quelle('src/app/abo/AboClient.tsx')
+    const block = ABO.slice(ABO.indexOf('{darfVerwalten && verfuegbarePakete.length > 0 && ('), ABO.indexOf('{darfVerwalten && hatEa && ('))
+    assert.ok(block.includes('href="/betrieb/rechnungen"'))
+    assert.equal(ABO.split('/betrieb/rechnungen').length, 2, 'nur dieser eine Verweis')
   })
 
   test('Routenliste und Doku nachgezogen', () => {
