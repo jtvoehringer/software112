@@ -20,6 +20,7 @@ import { ladeMandantMitglieder } from '@/lib/aufgaben/mitglieder'
 import { benachrichtigeAktivitaet } from '@/lib/benachrichtigungen/server'
 import { ladeMailAusPostfach } from '@/lib/email/mailLaden'
 import { titelAusFormular, titelNachgestelltAusFormular } from '@/lib/crm/titel'
+import { anredeAusFormular, geschlechtAus, geschlechtAusVorname } from '@/lib/crm/anrede'
 import { lieferadresseAus, lieferadresseFehler } from '@/lib/crm/lieferadressen'
 import { schnellAnlagePruefen, schnellTreffer, type SchnellPartnerEingabe, type SchnellTreffer } from '@/lib/crm/schnellAnlage'
 import { weinbauBetriebsnummerPruefen } from '@/lib/betrieb/betriebsnummer'
@@ -175,6 +176,24 @@ function kontaktTitel(formData: FormData, bisher?: string | null): { titel?: str
   return erg
 }
 
+/** KAN-491: Herr/Frau, per Du und eigene Anrede – nur, wenn das Formular sie mitschickt. Die Anrede zählt nur bei
+ *  per Du; bei per Sie wird sie geleert, damit kein alter Text stehen bleibt. */
+function kontaktAnrede(formData: FormData): { geschlecht?: string | null; per_du?: boolean; anrede?: string | null } {
+  const erg: { geschlecht?: string | null; per_du?: boolean; anrede?: string | null } = {}
+  if (formData.has('geschlecht')) {
+    const g = geschlechtAus(formData.get('geschlecht'))
+    if (g.fehler) throw new AktionsFehler(g.fehler)
+    erg.geschlecht = g.wert
+  }
+  if (formData.has('per_du')) {
+    erg.per_du = formData.get('per_du') === 'true'
+    const a = anredeAusFormular(formData.get('anrede'))
+    if (a.fehler) throw new AktionsFehler(a.fehler)
+    erg.anrede = erg.per_du ? a.wert : null
+  }
+  return erg
+}
+
 function kontaktPositionQuelle(formData: FormData): { position: string | null; quelle: string | null } {
   return {
     position: optionalerText(formData, 'position', 'Position', POSITION_MAX),
@@ -233,6 +252,7 @@ async function kontaktEinfuegen(supabase: AR, tenantId: string, formData: FormDa
     const payload: AR = {
       ...kontaktPositionQuelle(formData),
       ...kontaktTitel(formData),
+      ...kontaktAnrede(formData),
       tenant_id:   tenantId,
       vorname:     (formData.get('vorname') as string) || null,
       nachname:    formData.get('nachname') as string,
@@ -283,6 +303,7 @@ export async function updateKontakt(id: string, formData: FormData): Promise<{ e
     const payload: AR = nurGesendeteFelder(formData, {
       ...kontaktPositionQuelle(formData),
       ...kontaktTitel(formData, (titelAlt as AR | null)?.titel ?? null),
+      ...kontaktAnrede(formData),
       vorname:    (formData.get('vorname') as string) || null,
       nachname:   formData.get('nachname') as string,
       segment:    formData.get('segment') as string,
@@ -979,6 +1000,7 @@ export async function createLeadFromVisitkarte(kontakt: {
       aktiv: true, stammkunde: false, newsletter: false,
       newsletter_bestaetigt: false, is_lead: true,
       segment: seg,
+      geschlecht: geschlechtAusVorname(kontakt.vorname),   // KAN-491: nur bei eindeutigem Vornamen, sonst offen
     }).eq('tenant_id', tenantId).select().single()
     if (kontaktError) return { error: dbFehlerText(kontaktError) }
 
@@ -1066,6 +1088,7 @@ export async function createLeadAusEmail(d: LeadAusEmailDaten): Promise<{ kontak
       tenant_id: tenantId,
       vorname: d.vorname?.trim() || null,
       nachname,
+      geschlecht: geschlechtAusVorname(d.vorname),   // KAN-491: nur bei eindeutigem Vornamen, sonst offen
       segment: segmentWaehlbar('kontakt', d.segment) ? d.segment : 'privat',
       firma_id: firmaId,
       email: emailStd ?? (absender || null),

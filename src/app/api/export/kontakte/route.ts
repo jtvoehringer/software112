@@ -32,7 +32,7 @@ export async function GET(req: NextRequest) {
   const imp = importFilterAus(req.nextUrl.searchParams.get('import'))
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let q = (supabase.from('kontakte') as any)
-    .select('accountnummer, vorname, nachname, segment, email, email_weitere, telefon, telefon_vorwahl, mobil, mobil_vorwahl, strasse, plz, ort, land, stammkunde, is_lead, sonderrabatt_pct, notizen, erstellt_am, position, quelle')
+    .select('accountnummer, vorname, nachname, segment, email, email_weitere, telefon, telefon_vorwahl, mobil, mobil_vorwahl, strasse, plz, ort, land, stammkunde, is_lead, sonderrabatt_pct, notizen, erstellt_am, position, quelle, geschlecht, per_du, anrede')
     .eq('tenant_id', tenantId).eq('aktiv', true)
   if (imp) q = q.eq('import_quelle', imp)
   const { data, error } = await alle(q.order('nachname').order('id'))

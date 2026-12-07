@@ -80,6 +80,15 @@ BEGIN
   v_erg := v_erg || pg_temp.s112_erwarte('kennzeichen_nur_rpc',
     pg_temp.s112_versuch(format('UPDATE public.kontakte SET anonymisiert_am = now() WHERE id = %L', v_rest)), 'T');
 
+  -- KAN-491: Herr/Frau, per Du und Anrede – nur m/w, Anrede höchstens 80 Zeichen; sie gehen mit den Personendaten
+  v_erg := v_erg || pg_temp.s112_erwarte('geschlecht_nur_m_w',
+    split_part(pg_temp.s112_fehlertext(format('UPDATE public.kontakte SET geschlecht = %L WHERE id = %L', 'd', v_mit)), ':', 1), '23514');
+  v_erg := v_erg || pg_temp.s112_erwarte('anrede_hoechstens_80',
+    split_part(pg_temp.s112_fehlertext(format('UPDATE public.kontakte SET anrede = %L WHERE id = %L', repeat('x', 81), v_mit)), ':', 1), '23514');
+  UPDATE public.kontakte SET geschlecht = 'm', per_du = true, anrede = 'Lieber S112TEST' WHERE id = v_mit;
+  v_erg := v_erg || pg_temp.s112_erwarte('anrede_gespeichert',
+    (SELECT concat_ws('/', geschlecht, per_du, anrede) FROM public.kontakte WHERE id = v_mit), 'm/t/Lieber S112TEST');
+
   v_r := public.s112_kontakt_personendaten_loeschen(v_b, v_ohne, c_grund);
   v_erg := v_erg || pg_temp.s112_erwarte('ohne_belege_geloescht', v_r ->> 'art', 'geloescht');
   v_r := public.s112_kontakt_personendaten_loeschen(v_b, v_mit, c_grund);
@@ -99,6 +108,8 @@ BEGIN
     (SELECT (nachname = 'Gelöschter Kontakt' AND vorname IS NULL AND email IS NULL AND email_weitere = '{}' AND telefon IS NULL AND strasse IS NULL AND plz IS NULL
              AND ort IS NULL AND notizen IS NULL AND NOT newsletter AND NOT aktiv AND anonymisiert_am IS NOT NULL AND anonymisiert_von = v_bw
              AND anonymisiert_grund = c_grund)::text FROM public.kontakte WHERE id = v_mit), 'true');
+  v_erg := v_erg || pg_temp.s112_erwarte('anrede_mit_geloescht',   -- KAN-491: Trigger b_anrede_leeren
+    (SELECT (geschlecht IS NULL AND NOT per_du AND anrede IS NULL)::text FROM public.kontakte WHERE id = v_mit), 'true');
   v_erg := v_erg || pg_temp.s112_erwarte('kundennummer_bleibt',
     (SELECT accountnummer FROM public.kontakte WHERE id = v_mit), 'S112TEST-2');
   v_erg := v_erg || pg_temp.s112_erwarte('anhaengsel_weg',
@@ -116,5 +127,5 @@ BEGIN
   v_erg := v_erg || pg_temp.s112_erwarte('anon_darf_nicht',
     has_function_privilege('anon', 'public.s112_kontakt_personendaten_loeschen(uuid, uuid, text)', 'EXECUTE'), false);
 
-  PERFORM pg_temp.s112_ende(c_datei, v_erg, v_t0, 19);
+  PERFORM pg_temp.s112_ende(c_datei, v_erg, v_t0, 23);
 END $test$;

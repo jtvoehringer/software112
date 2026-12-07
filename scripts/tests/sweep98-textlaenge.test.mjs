@@ -30,7 +30,7 @@ const DATENBANK = [
   'exportauftraege.taric_code', 'exportauftraege.transport_art', 'exportauftraege.ursprungsland', 'exportauftraege.waehrung',
   'exportauftrag_positionen.einheit', 'exportauftrag_positionen.taric_code', 'firmen.telefon_vorwahl',
   'fuellungen.zolltarifnummer', 'kellerbuch_abschluesse.bemerkung', 'kellermittel.name', 'kontakte.mobil_vorwahl',
-  'kontakte.position', 'kontakte.quelle', 'kontakte.telefon_vorwahl', 'kontakte.titel', 'kontakte.titel_nachgestellt',
+  'kontakte.anrede', 'kontakte.position', 'kontakte.quelle', 'kontakte.telefon_vorwahl', 'kontakte.titel', 'kontakte.titel_nachgestellt',
   'lieferadressen.bezeichnung', 'lieferadressen.empfaenger', 'lieferadressen.ort', 'lieferadressen.plz',
   'lieferadressen.strasse', 'meldung_abgaben.dateiname', 'produktion_eingaenge.bezeichnung',
   'tenant_einstellungen.export_prefix', 'tenant_einstellungen.ki_abfragen_paket', 'tenant_einstellungen.weinexport_paket',

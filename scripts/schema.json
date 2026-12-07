@@ -1336,7 +1336,10 @@
 "anonymisiert_grund",
 "email_pruefung",
 "email_geprueft_am",
-"email_pruef_hinweis"
+"email_pruef_hinweis",
+"geschlecht",
+"per_du",
+"anrede"
 ],
 "konten": [
 "id",

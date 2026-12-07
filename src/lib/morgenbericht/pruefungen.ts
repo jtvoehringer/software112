@@ -14,6 +14,7 @@ import { SANDBOX_TENANT_ID } from '@/lib/abo/regeln'
 import { BEHANDLUNG_RIEDEN_SELECT, riedText } from '@/lib/behandlungen/rieden'
 import { tageBis, tagPlus, wienTag } from '@/lib/datum/wien'
 import { AktionsFehler } from '@/lib/fehler'
+import { ANREDE_FEHLT_PFAD, anredeFehltFilter } from '@/lib/crm/liste'
 import { faelligText } from '@/lib/verkauf/faelligkeit'
 
 export type { Befund }
@@ -30,7 +31,7 @@ export async function pruefeBetrieb(ctx: Ctx, einst: Einstellungen, paket: { ist
   const seit7 = tagPlus(ctx.heuteStr, -7)
   const seit365 = tagPlus(ctx.heuteStr, -365)
 
-  const [fristen, keller, offenePosten, { data: ohneKat, error: ohneKatErr }, { count: belegeErkannt, error: belegeErkanntErr }, { data: txJahr, error: txJahrErr }, { data: fuellNeg, error: fuellNegErr }, { data: chargenNeg, error: chargenNegErr }, { data: dublettenRaw, error: dublettenRawErr }, { data: tenant, error: tenantErr }, { data: wartefristen, error: wartefristenErr }, { data: pressungen, error: pressungenErr }] = await Promise.all([
+  const [fristen, keller, offenePosten, { data: ohneKat, error: ohneKatErr }, { count: belegeErkannt, error: belegeErkanntErr }, { data: txJahr, error: txJahrErr }, { data: fuellNeg, error: fuellNegErr }, { data: chargenNeg, error: chargenNegErr }, { data: dublettenRaw, error: dublettenRawErr }, { data: tenant, error: tenantErr }, { data: wartefristen, error: wartefristenErr }, { data: pressungen, error: pressungenErr }, { count: ohneAnrede, error: ohneAnredeErr }] = await Promise.all([
     ladeFristen(ctx, { modulEa: einst.modulEa, uvaZeitraum: einst.uvaZeitraum, vorwarnungTage: einst.vorwarnungTage, betriebsbeginn: einst.betriebsbeginn, doppik: einst.doppik, psmFristH: einst.psmFristH }),
     ladeKeller(ctx, einst.messintervallTage),
     // KAN-346/374: offene Posten zentral (lib/verkauf/umsatz) – Rechnungen, offener Betrag nach Teilzahlungen, überfällig ab
@@ -48,8 +49,10 @@ export async function pruefeBetrieb(ctx: Ctx, einst: Einstellungen, paket: { ist
     // KAN-121 (01.10.2026): Ried auch über die Grundstücke der Maßnahme (App-Maßnahmen haben kein weingarten_id)
     ctx.tf(ctx.q('behandlungen').select(`id, datum, ernte_fruehesteins, ${BEHANDLUNG_RIEDEN_SELECT}`).is('storniert_am', null).gte('ernte_fruehesteins', tagPlus(ctx.heuteStr, -60)).limit(500)),
     ctx.tf(ctx.q('pressungen').select('id, datum, weinbezeichnung').gte('datum', `${heute.getFullYear()}-01-01`).limit(500)),
+    // KAN-491: aktive Kontakte, deren Anrede nicht feststeht (Herr/Frau fehlt) – nur die Anzahl
+    anredeFehltFilter(ctx.tf(ctx.q('kontakte').select('id', { count: 'exact', head: true }).eq('aktiv', true))),
   ])
-  if ((offenePosten.fehler ?? ohneKatErr ?? belegeErkanntErr ?? txJahrErr ?? fuellNegErr ?? chargenNegErr ?? dublettenRawErr ?? tenantErr ?? wartefristenErr ?? pressungenErr)) throw new AktionsFehler(`Daten konnten nicht geladen werden: ${offenePosten.fehler ?? (ohneKatErr ?? belegeErkanntErr ?? txJahrErr ?? fuellNegErr ?? chargenNegErr ?? dublettenRawErr ?? tenantErr ?? wartefristenErr ?? pressungenErr)?.message}`)
+  if ((offenePosten.fehler ?? ohneKatErr ?? belegeErkanntErr ?? txJahrErr ?? fuellNegErr ?? chargenNegErr ?? dublettenRawErr ?? tenantErr ?? wartefristenErr ?? pressungenErr ?? ohneAnredeErr)) throw new AktionsFehler(`Daten konnten nicht geladen werden: ${offenePosten.fehler ?? (ohneKatErr ?? belegeErkanntErr ?? txJahrErr ?? fuellNegErr ?? chargenNegErr ?? dublettenRawErr ?? tenantErr ?? wartefristenErr ?? pressungenErr ?? ohneAnredeErr)?.message}`)
 
   // 1. Fristen: überfällig = hoch, fällig = mittel (UVA, BMD-Übergabe, Erntemeldung, AfA, eigene Fristen)
   for (const f of fristen) {
@@ -129,6 +132,15 @@ export async function pruefeBetrieb(ctx: Ctx, einst: Einstellungen, paket: { ist
       href: '/crm/dubletten',
     })
   }
+
+  // 8b. Kontakte ohne Anrede (KAN-491): „Herr/Frau“ ist nicht festgelegt – es gibt keine Ersatzanrede, die Kontakte
+  // werden zur Überarbeitung vorgelegt (wie die Dubletten: ein Hinweis mit Sprung in die gefilterte Liste)
+  if (ohneAnrede) befunde.push({
+    key: 'crm:anrede', bereich: 'CRM', stufe: 'info',
+    titel: `${ohneAnrede.toLocaleString('de-DE')} ${ohneAnrede === 1 ? 'Kontakt' : 'Kontakte'} ohne Anrede`,
+    detail: '„Herr“ oder „Frau“ ist nicht festgelegt – ohne Anrede kein persönlicher Newsletter. Unter CRM › Kontakte mit dem Filter „Anrede fehlt“ überarbeiten.',
+    href: ANREDE_FEHLT_PFAD,
+  })
 
   // 9. Abo
   const t = (tenant ?? {}) as R

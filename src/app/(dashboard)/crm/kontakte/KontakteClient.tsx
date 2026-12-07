@@ -10,6 +10,7 @@ import ImportFilter from '@/components/crm/ImportFilter'
 import type { ImportZaehler } from '@/lib/crm/importBezeichnung'
 import LandOptionen from '@/components/crm/LandOptionen'
 import TelefonEingabe from '@/components/crm/TelefonEingabe'
+import { ANREDE_MAX, GESCHLECHT_OPTS, anredeVon, geschlechtAusVorname } from '@/lib/crm/anrede'
 import { createKontakt, updateKontakt, pruefeKontaktDublette, deleteKontakt, setzeKontaktAktiv, createAktivitaet, createPipelineEintrag } from '../actions'
 import { loeschenOderDeaktivieren } from '@/lib/stammdaten/loeschDialog'
 import { rueckfrage } from '@/lib/ui/rueckfrage'
@@ -66,6 +67,15 @@ export function KontaktForm({
   const [pending, startTransition] = useTransition()
   const [stammkunde, setStammkunde] = useState(initial?.stammkunde ?? false)
   const [isLead, setIsLead]           = useState(initial?.is_lead ?? true)
+  // KAN-491: Herr/Frau (aus dem Vornamen vorbelegt, wenn eindeutig), per Du, eigene Anrede – darunter die Vorschau
+  const [vornameVal, setVornameVal]   = useState(initial?.vorname ?? '')
+  const [nachnameVal, setNachnameVal] = useState(initial?.nachname ?? '')
+  const [titelVal, setTitelVal]       = useState(initial?.titel ?? '')
+  const [geschlecht, setGeschlecht]   = useState(initial?.geschlecht ?? '')
+  const [geschlechtVorschlag, setGeschlechtVorschlag] = useState(false)
+  const [perDu, setPerDu]             = useState(initial?.per_du ?? false)
+  const [anredeVal, setAnredeVal]     = useState(initial?.anrede ?? '')
+  const anredeVorschau = anredeVon({ geschlecht, per_du: perDu, anrede: anredeVal, titel: titelVal, vorname: vornameVal, nachname: nachnameVal })
   const [landVal, setLandVal]           = useState(initial?.land ?? 'AT')
   const [segmentVal, setSegmentVal] = useState(initial?.segment ?? defaultSegment ?? 'privat')
   const [saveError, setSaveError]   = useState<string | null>(null)
@@ -169,7 +179,7 @@ export function KontaktForm({
         <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-[9rem_1fr_1fr_9rem] gap-3">
           <div>
             <label className="block text-xs font-medium text-s112-text-2 mb-1">Titel</label>
-            <select aria-label="Titel" name="titel" defaultValue={v('titel')} className={inputCls()}>
+            <select aria-label="Titel" name="titel" value={titelVal} onChange={e => setTitelVal(e.target.value)} className={inputCls()}>
               <option value="">–</option>
               {v('titel') && !(TITEL_OPTS as readonly string[]).includes(v('titel')) && <option value={v('titel')}>{v('titel')}</option>}
               {TITEL_OPTS.map(t => <option key={t} value={t}>{t}</option>)}
@@ -177,17 +187,55 @@ export function KontaktForm({
           </div>
           <div>
             <label className="block text-xs font-medium text-s112-text-2 mb-1">Vorname</label>
-            <input aria-label="Vorname" name="vorname" defaultValue={v('vorname')} className={inputCls()} />
+            <input aria-label="Vorname" name="vorname" value={vornameVal} onChange={e => setVornameVal(e.target.value)}
+              onBlur={() => {
+                // nur vorbelegen, solange nichts gewählt ist – eine eigene Wahl überschreibt der Vorschlag nie
+                if (geschlecht) return
+                const g = geschlechtAusVorname(vornameVal)
+                if (g) { setGeschlecht(g); setGeschlechtVorschlag(true) }
+              }}
+              className={inputCls()} />
           </div>
           <div>
             <label className="block text-xs font-medium text-s112-text-2 mb-1">Nachname *</label>
-            <input aria-label="Nachname" name="nachname" defaultValue={v('nachname')} required className={inputCls()} />
+            <input aria-label="Nachname" name="nachname" value={nachnameVal} onChange={e => setNachnameVal(e.target.value)} required className={inputCls()} />
           </div>
           <div>
             <label className="block text-xs font-medium text-s112-text-2 mb-1">Nachgest. Titel</label>
             <input aria-label="Nachgestellter Titel" name="titel_nachgestellt" defaultValue={v('titel_nachgestellt')}
               maxLength={TITEL_NACHGESTELLT_MAX} placeholder="z. B. MSc, MBA" className={inputCls()} />
           </div>
+        </div>
+        {/* KAN-491: Anrede – Herr/Frau, per Du, eigene Anrede; ohne Geschlecht gibt es keine Anrede (keine Ersatzform) */}
+        <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+          <div>
+            <label htmlFor="kontakt-geschlecht" className="block text-xs font-medium text-s112-text-2 mb-1">Herr / Frau</label>
+            <select id="kontakt-geschlecht" name="geschlecht" value={geschlecht}
+              onChange={e => { setGeschlecht(e.target.value); setGeschlechtVorschlag(false) }} className={inputCls()}>
+              <option value="">– nicht festgelegt –</option>
+              {GESCHLECHT_OPTS.map(g => <option key={g.value} value={g.value}>{g.label}</option>)}
+            </select>
+          </div>
+          <div className="flex items-center gap-2 pb-1.5">
+            <input type="hidden" name="per_du" value={String(perDu)} />
+            <button type="button" role="switch" aria-checked={perDu} aria-label="per Du" onClick={() => setPerDu(v => !v)}
+              className={`w-10 h-5 rounded-full transition-colors flex items-center px-0.5 ${perDu ? 'bg-s112-teal' : 'bg-s112-grey'}`}>
+              <span className={`block w-4 h-4 rounded-full bg-white shadow-sm transition-transform ${perDu ? 'translate-x-5' : 'translate-x-0'}`} />
+            </button>
+            <span className="text-sm text-s112-text">{perDu ? 'per Du' : 'per Sie'}</span>
+          </div>
+          <div>
+            <label htmlFor="kontakt-anrede" className="block text-xs font-medium text-s112-text-2 mb-1">
+              Anrede <span className="text-s112-muted font-normal">{perDu ? '(leer = Lieber/Liebe Vorname)' : '(nur bei per Du)'}</span>
+            </label>
+            <input id="kontakt-anrede" name="anrede" value={anredeVal} onChange={e => setAnredeVal(e.target.value)} disabled={!perDu}
+              maxLength={ANREDE_MAX} placeholder="z. B. Lieber Robert" className={`${inputCls()} disabled:bg-s112-bg disabled:text-s112-muted`} />
+          </div>
+          <p className="sm:col-span-3 text-xs" aria-live="polite">
+            {anredeVorschau
+              ? <span className="text-s112-text-2">Anrede im Newsletter: <b className="text-s112-text">{anredeVorschau}</b>{geschlechtVorschlag ? ' – „Herr/Frau“ aus dem Vornamen vorgeschlagen, bitte prüfen.' : ''}</span>
+              : <span className="text-s112-warn-fg">Anrede fehlt – bitte „Herr“ oder „Frau“ wählen{perDu ? ' oder eine eigene Anrede eintragen' : ''}.</span>}
+          </p>
         </div>
         {/* Position | Segment | Firma in einer Zeile (02.10.2026) */}
         <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -781,6 +829,11 @@ export default function KontakteClient({
           {/* Export nur mit CRM-Schreibrecht – dieselbe Regel prüft /api/export/kontakte (KAN-54);
               der Knopf zeigt Fehler und Hinweise der Route (X-Warnungen) statt sie als Datei zu speichern */}
           {/* KAN-424: nur Kontakte, deren Adresse bei der Prüfung aufgefallen ist */}
+          {/* KAN-491: Kontakte, deren Anrede nicht feststeht (Herr/Frau fehlt) – Ziel des Hinweises im Morgenbericht */}
+          <label className="inline-flex items-center gap-1.5 text-xs text-s112-text-2" title="Kontakte ohne Anrede: „Herr/Frau“ ist nicht festgelegt und es gibt keine eigene Anrede">
+            <input type="checkbox" checked={filter.anredeFehlt} onChange={() => setzeFilter({ anredeFehlt: !filter.anredeFehlt })} />
+            Anrede fehlt
+          </label>
           <label className="inline-flex items-center gap-1.5 text-xs text-s112-text-2" title="Kontakte, deren E-Mail-Adresse bei der Prüfung aufgefallen ist (Schreibweise, Domain, Rückläufer)">
             <input type="checkbox" checked={filter.emailPruefen} onChange={() => setzeFilter({ emailPruefen: !filter.emailPruefen })} />
             E-Mail prüfen

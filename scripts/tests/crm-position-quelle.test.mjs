@@ -130,6 +130,6 @@ describe('Seiten, Formular und Actions', () => {
   })
 
   test('CSV-Export Kontakte lädt position und quelle', () => {
-    assert.match(quelle('src/app/api/export/kontakte/route.ts'), /erstellt_am, position, quelle'\)/)
+    assert.match(quelle('src/app/api/export/kontakte/route.ts'), /erstellt_am, position, quelle, geschlecht, per_du, anrede'\)/)   // KAN-491: Anrede-Felder hinten angehängt
   })
 })

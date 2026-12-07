@@ -251,6 +251,10 @@ export type KontaktRow = {
   /** Hotfix 05.10.2026: vorangestellter Titel (Auswahl) und nachgestellter Titel (frei) */
   titel?: string | null
   titel_nachgestellt?: string | null
+  /** KAN-491: 'm' = Herr, 'w' = Frau, null = nicht festgelegt; per Du; eigene Anrede bei per Du (lib/crm/anrede.ts) */
+  geschlecht?: string | null
+  per_du?: boolean
+  anrede?: string | null
   segment: Kundensegment
   firma_id: string | null
   firma_name?: string | null
