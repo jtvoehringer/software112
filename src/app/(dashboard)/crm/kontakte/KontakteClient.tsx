@@ -10,7 +10,7 @@ import ImportFilter from '@/components/crm/ImportFilter'
 import type { ImportZaehler } from '@/lib/crm/importBezeichnung'
 import LandOptionen from '@/components/crm/LandOptionen'
 import TelefonEingabe from '@/components/crm/TelefonEingabe'
-import { ANREDE_MAX, GESCHLECHT_OPTS, anredeVon, geschlechtAusVorname } from '@/lib/crm/anrede'
+import { ANREDE_MAX, GESCHLECHT_OPTS, SPRACHE_OPTS, anredeVon, geschlechtAusVorname } from '@/lib/crm/anrede'
 import { createKontakt, updateKontakt, pruefeKontaktDublette, deleteKontakt, setzeKontaktAktiv, createAktivitaet, createPipelineEintrag } from '../actions'
 import { loeschenOderDeaktivieren } from '@/lib/stammdaten/loeschDialog'
 import { rueckfrage } from '@/lib/ui/rueckfrage'
@@ -75,7 +75,8 @@ export function KontaktForm({
   const [geschlechtVorschlag, setGeschlechtVorschlag] = useState(false)
   const [perDu, setPerDu]             = useState(initial?.per_du ?? false)
   const [anredeVal, setAnredeVal]     = useState(initial?.anrede ?? '')
-  const anredeVorschau = anredeVon({ geschlecht, per_du: perDu, anrede: anredeVal, titel: titelVal, vorname: vornameVal, nachname: nachnameVal })
+  const [sprache, setSprache]         = useState(initial?.sprache === 'en' ? 'en' : 'de')
+  const anredeVorschau = anredeVon({ geschlecht, per_du: perDu, anrede: anredeVal, titel: titelVal, vorname: vornameVal, nachname: nachnameVal, sprache })
   const [landVal, setLandVal]           = useState(initial?.land ?? 'AT')
   const [segmentVal, setSegmentVal] = useState(initial?.segment ?? defaultSegment ?? 'privat')
   const [saveError, setSaveError]   = useState<string | null>(null)
@@ -207,7 +208,13 @@ export function KontaktForm({
           </div>
         </div>
         {/* KAN-491: Anrede – Herr/Frau, per Du, eigene Anrede; ohne Geschlecht gibt es keine Anrede (keine Ersatzform) */}
-        <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+        <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+          <div>
+            <label htmlFor="kontakt-sprache" className="block text-xs font-medium text-s112-text-2 mb-1">Sprache</label>
+            <select id="kontakt-sprache" name="sprache" value={sprache} onChange={e => setSprache(e.target.value)} className={inputCls()}>
+              {SPRACHE_OPTS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+            </select>
+          </div>
           <div>
             <label htmlFor="kontakt-geschlecht" className="block text-xs font-medium text-s112-text-2 mb-1">Herr / Frau</label>
             <select id="kontakt-geschlecht" name="geschlecht" value={geschlecht}
@@ -226,12 +233,12 @@ export function KontaktForm({
           </div>
           <div>
             <label htmlFor="kontakt-anrede" className="block text-xs font-medium text-s112-text-2 mb-1">
-              Anrede <span className="text-s112-muted font-normal">{perDu ? '(leer = Lieber/Liebe Vorname)' : '(nur bei per Du)'}</span>
+              Anrede <span className="text-s112-muted font-normal">{perDu ? (sprache === 'en' ? '(leer = Dear Vorname)' : '(leer = Lieber/Liebe Vorname)') : '(nur bei per Du)'}</span>
             </label>
             <input id="kontakt-anrede" name="anrede" value={anredeVal} onChange={e => setAnredeVal(e.target.value)} disabled={!perDu}
               maxLength={ANREDE_MAX} placeholder="z. B. Lieber Robert" className={`${inputCls()} disabled:bg-s112-bg disabled:text-s112-muted`} />
           </div>
-          <p className="sm:col-span-3 text-xs" aria-live="polite">
+          <p className="sm:col-span-4 text-xs" aria-live="polite">
             {anredeVorschau
               ? <span className="text-s112-text-2">Anrede im Newsletter: <b className="text-s112-text">{anredeVorschau}</b>{geschlechtVorschlag ? ' – „Herr/Frau“ aus dem Vornamen vorgeschlagen, bitte prüfen.' : ''}</span>
               : <span className="text-s112-warn-fg">Anrede fehlt – bitte „Herr“ oder „Frau“ wählen{perDu ? ' oder eine eigene Anrede eintragen' : ''}.</span>}

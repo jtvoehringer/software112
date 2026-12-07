@@ -129,6 +129,21 @@ export type AnredeTeile = {
   titel?: string | null
   vorname?: string | null
   nachname?: string | null
+  sprache?: string | null
+}
+
+/** Sprache der Anrede (Spalte kontakte.sprache, Standard 'de') – Entscheidung Jörgen 07.12.2026: Englisch „Dear Mr/Ms …“ */
+export type AnredeSprache = 'de' | 'en'
+export const SPRACHE_OPTS: readonly { value: AnredeSprache; label: string }[] = [
+  { value: 'de', label: 'Deutsch' },
+  { value: 'en', label: 'Englisch' },
+]
+
+/** Wert der Auswahl „Sprache“ aus Formular oder Datenbank: leer bzw. unbekannt aus der Datenbank = Deutsch */
+export function spracheAus(roh: unknown): { wert: AnredeSprache; fehler: string | null } {
+  if (roh == null || roh === '' || roh === 'de') return { wert: 'de', fehler: null }
+  if (roh === 'en') return { wert: 'en', fehler: null }
+  return { wert: 'de', fehler: 'Bitte „Deutsch“ oder „Englisch“ wählen.' }
 }
 
 /**
@@ -136,10 +151,24 @@ export type AnredeTeile = {
  * überarbeiten; es gibt keine Ersatzanrede).
  *   per Du:  das Feld „Anrede“, wenn gefüllt („Lieber Robert“); sonst „Lieber/Liebe <erster Vorname>“
  *   per Sie: „Sehr geehrter Herr / Sehr geehrte Frau [Titel] Nachname“ – das Feld „Anrede“ zählt hier nicht
+ *   Englisch (sprache = 'en'): per Du das Feld „Anrede“, sonst „Dear <Vorname>“; per Sie „Dear Mr/Ms [Titel] Nachname“
  */
 export function anredeVon(k: AnredeTeile | null | undefined): string | null {
   if (!k) return null
   const g = k.geschlecht === 'm' || k.geschlecht === 'w' ? k.geschlecht : null
+  if (k.sprache === 'en') {
+    // Englisch: „Dear Robert“ braucht kein Geschlecht, „Dear Mr/Ms [Titel] Nachname“ schon
+    if (k.per_du) {
+      const eigene = (k.anrede ?? '').trim()
+      if (eigene) return eigene
+      const vorname = (k.vorname ?? '').trim()
+      return vorname ? `Dear ${vorname}` : null
+    }
+    const nachname = (k.nachname ?? '').trim()
+    if (!g || !nachname) return null
+    const titel = (k.titel ?? '').trim()
+    return `Dear ${g === 'm' ? 'Mr' : 'Ms'} ${titel ? `${titel} ` : ''}${nachname}`
+  }
   if (k.per_du) {
     const eigene = (k.anrede ?? '').trim()
     if (eigene) return eigene

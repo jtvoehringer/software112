@@ -31,7 +31,7 @@ export function bereinigterText(roh: unknown): string | null {
 // fehlte eines (bis 02.10.2026: email_weitere, skonto_pct, skonto_tage,
 // betrieb_nr), setzte Speichern es auf leer bzw. den Standardwert zurück.
 // Geprüft in scripts/tests/crm-bearbeiten-datenverlust.test.mjs.
-export const KONTAKT_SPALTEN = 'id, accountnummer, vorname, nachname, segment, firma_id, email, email_weitere, email_pruefung, email_pruef_hinweis, email_geprueft_am, telefon, telefon_vorwahl, mobil, mobil_vorwahl, strasse, plz, ort, land, betrieb_nr, newsletter, newsletter_bestaetigt, stammkunde, aktiv, anonymisiert_am, notizen, erstellt_am, import_quelle, importiert_am, is_lead, sonderrabatt_pct, skonto_pct, skonto_tage, rabattgruppe_id, rabattgruppe:rabattgruppe_id(id, name, rabatt_pct), zahlungsziel_tage, position, quelle, titel, titel_nachgestellt, geschlecht, per_du, anrede'
+export const KONTAKT_SPALTEN = 'id, accountnummer, vorname, nachname, segment, firma_id, email, email_weitere, email_pruefung, email_pruef_hinweis, email_geprueft_am, telefon, telefon_vorwahl, mobil, mobil_vorwahl, strasse, plz, ort, land, betrieb_nr, newsletter, newsletter_bestaetigt, stammkunde, aktiv, anonymisiert_am, notizen, erstellt_am, import_quelle, importiert_am, is_lead, sonderrabatt_pct, skonto_pct, skonto_tage, rabattgruppe_id, rabattgruppe:rabattgruppe_id(id, name, rabatt_pct), zahlungsziel_tage, position, quelle, titel, titel_nachgestellt, geschlecht, per_du, anrede, sprache'
 
 /** Zeile aus KONTAKT_SPALTEN (+ firmen:firma_id(name…)) → KontaktRow-Felder */
 export function kontaktAusZeile(k: R) {
@@ -74,6 +74,7 @@ export function kontaktAusZeile(k: R) {
     geschlecht:            (k.geschlecht as string | null) ?? null,   // KAN-491: Herr/Frau, per Du, eigene Anrede
     per_du:                !!k.per_du,
     anrede:                (k.anrede as string | null) ?? null,
+    sprache:               (k.sprache as string | null) ?? 'de',
     aktiv:                 (k.aktiv as boolean | null) ?? true,
     anonymisiert_am:       (k.anonymisiert_am as string | null) ?? null,   // KAN-425: Personendaten gelöscht
     import_quelle:         (k.import_quelle as string | null) ?? null,   // KAN-426: Bezeichnung des Imports
@@ -201,13 +202,14 @@ export const ANREDE_FEHLT_PFAD = '/crm/kontakte?anrede=fehlt'
 
 /**
  * KAN-491: Kontakte, deren Anrede nicht feststeht – dieselbe Regel wie anredeVon() === null (lib/crm/anrede.ts):
- * ohne Geschlecht, außer es gibt bei „per Du“ eine eigene Anrede; oder „per Du“ ohne Anrede und ohne Vornamen.
+ * ohne Geschlecht, außer es gibt bei „per Du“ eine eigene Anrede (Englisch per Du braucht kein Geschlecht: „Dear
+ * Robert“); oder „per Du“ ohne Anrede und ohne Vornamen.
  * Kontakte mit gelöschten Personendaten zählen nicht. Für Liste und Morgenbericht dieselbe Abfrage.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function anredeFehltFilter(q: any): any {
   return q.is('anonymisiert_am', null)
-    .or('and(geschlecht.is.null,or(per_du.eq.false,anrede.is.null)),and(per_du.eq.true,anrede.is.null,vorname.is.null)')
+    .or('and(geschlecht.is.null,or(per_du.eq.false,anrede.is.null),or(sprache.is.null,sprache.neq.en,per_du.eq.false)),and(per_du.eq.true,anrede.is.null,vorname.is.null)')
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

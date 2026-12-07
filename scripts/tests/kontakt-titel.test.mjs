@@ -45,7 +45,7 @@ describe('Kontakt-Titel Verdrahtung', () => {
     assert.match(f, /name="titel_nachgestellt"/)
     const a = quelle('src/app/(dashboard)/crm/actions.ts')
     assert.equal((a.match(/\.\.\.kontaktTitel\(formData/g) ?? []).length, 2)
-    assert.match(quelle('src/lib/crm/liste.ts'), /quelle, titel, titel_nachgestellt, geschlecht, per_du, anrede'/)   // KAN-491: Anrede-Felder dahinter
+    assert.match(quelle('src/lib/crm/liste.ts'), /quelle, titel, titel_nachgestellt, geschlecht, per_du, anrede, sprache'/)   // KAN-491: Anrede-Felder und Sprache dahinter
     assert.match(quelle('src/app/(dashboard)/crm/kontakte/[id]/KontaktDetailClient.tsx'), /const name = kontaktAnzeigename\(kontakt\)/)
   })
 })

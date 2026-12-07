@@ -20,7 +20,8 @@ import { ladeMandantMitglieder } from '@/lib/aufgaben/mitglieder'
 import { benachrichtigeAktivitaet } from '@/lib/benachrichtigungen/server'
 import { ladeMailAusPostfach } from '@/lib/email/mailLaden'
 import { titelAusFormular, titelNachgestelltAusFormular } from '@/lib/crm/titel'
-import { anredeAusFormular, geschlechtAus, geschlechtAusVorname } from '@/lib/crm/anrede'
+import { anredeAusFormular, geschlechtAus, geschlechtAusVorname, spracheAus } from '@/lib/crm/anrede'
+import { anredeNachBrevo } from '@/lib/newsletter/anredeBrevo'
 import { lieferadresseAus, lieferadresseFehler } from '@/lib/crm/lieferadressen'
 import { schnellAnlagePruefen, schnellTreffer, type SchnellPartnerEingabe, type SchnellTreffer } from '@/lib/crm/schnellAnlage'
 import { weinbauBetriebsnummerPruefen } from '@/lib/betrieb/betriebsnummer'
@@ -178,8 +179,8 @@ function kontaktTitel(formData: FormData, bisher?: string | null): { titel?: str
 
 /** KAN-491: Herr/Frau, per Du und eigene Anrede – nur, wenn das Formular sie mitschickt. Die Anrede zählt nur bei
  *  per Du; bei per Sie wird sie geleert, damit kein alter Text stehen bleibt. */
-function kontaktAnrede(formData: FormData): { geschlecht?: string | null; per_du?: boolean; anrede?: string | null } {
-  const erg: { geschlecht?: string | null; per_du?: boolean; anrede?: string | null } = {}
+function kontaktAnrede(formData: FormData): { geschlecht?: string | null; per_du?: boolean; anrede?: string | null; sprache?: string } {
+  const erg: { geschlecht?: string | null; per_du?: boolean; anrede?: string | null; sprache?: string } = {}
   if (formData.has('geschlecht')) {
     const g = geschlechtAus(formData.get('geschlecht'))
     if (g.fehler) throw new AktionsFehler(g.fehler)
@@ -190,6 +191,11 @@ function kontaktAnrede(formData: FormData): { geschlecht?: string | null; per_du
     const a = anredeAusFormular(formData.get('anrede'))
     if (a.fehler) throw new AktionsFehler(a.fehler)
     erg.anrede = erg.per_du ? a.wert : null
+  }
+  if (formData.has('sprache')) {
+    const s = spracheAus(formData.get('sprache'))
+    if (s.fehler) throw new AktionsFehler(s.fehler)
+    erg.sprache = s.wert
   }
   return erg
 }
@@ -330,6 +336,7 @@ export async function updateKontakt(id: string, formData: FormData): Promise<{ e
     const { data: geaendert, error } = await (supabase.from('kontakte') as any).update(payload).eq('id', id).eq('tenant_id', tenantId).select('id')
     if (error) return { error: dbFehlerText(error) }
     if (!(geaendert as unknown[] | null)?.length) return { error: NICHT_GESPEICHERT }   // KAN-248: RLS bzw. fehlende Zeile ändern still 0 Zeilen
+    await anredeNachBrevo(tenantId, id)   // KAN-491: bestätigte Newsletter-Kontakte bekommen die Anrede in Brevo nachgezogen (Fehler nur als Ereignis)
     absenderIndexVerwerfen(tenantId)
     revalidatePath('/crm/kontakte')
     revalidatePath('/crm/kontakte/[id]', 'page')

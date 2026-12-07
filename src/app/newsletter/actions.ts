@@ -6,7 +6,8 @@
 // Betrieb (lib/newsletter/betrieb.ts); Abmeldung per signiertem Link statt ?email=.
 
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
-import { sendEmail, upsertContact, removeFromList } from '@/lib/brevo/api'
+import { sendEmail, removeFromList } from '@/lib/brevo/api'
+import { brevoKontaktMitAnrede } from '@/lib/newsletter/anredeBrevo'
 import { AktionsFehler } from '@/lib/fehler'
 import { clientIp, drossel } from '@/lib/sicherheit/drossel'
 import {
@@ -165,7 +166,7 @@ export async function newsletterBestaetigen(token: string): Promise<Bestaetigung
   const supabase = createSupabaseAdminClient()
   // tenant-isolation-ignore: öffentlicher Bestätigungslink – der Betrieb ergibt sich aus dem zufälligen Token
   const { data, error: leseErr } = await (supabase.from('kontakte') as any)
-    .select('id, tenant_id, email, vorname, nachname, segment, newsletter_opt_in_am, newsletter_bestaetigt')
+    .select('id, tenant_id, email, vorname, nachname, segment, newsletter_opt_in_am, newsletter_bestaetigt, geschlecht, per_du, anrede, titel, sprache')
     .eq('newsletter_token_hash', newsletterTokenHash(token))
     .limit(1)
     .maybeSingle()
@@ -205,7 +206,8 @@ export async function newsletterBestaetigen(token: string): Promise<Bestaetigung
   if (betrieb?.zugang) {
     const liste = betrieb.listen[(kontakt.segment as Segment)] ?? betrieb.listen.privat
     try {
-      await upsertContact({ zugang: betrieb.zugang, email: kontakt.email, vorname: kontakt.vorname, nachname: kontakt.nachname, listIds: liste ? [liste] : [] })
+      // KAN-491: mit der Anrede als Attribut ANREDE; lehnt Brevo das Attribut ab, wird ohne Anrede eingetragen
+      await brevoKontaktMitAnrede({ zugang: betrieb.zugang, email: kontakt.email, kontakt, listIds: liste ? [liste] : [] })
     } catch (e) {
       console.error('Newsletter: Brevo-Eintrag fehlgeschlagen', String(e))
     }

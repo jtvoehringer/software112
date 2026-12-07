@@ -11,7 +11,7 @@ import { readFileSync, existsSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  ANREDE_MAX, GESCHLECHT_OPTS, anredeAusFormular, anredeFehlt, anredeVon, geschlechtAus, geschlechtAusVorname,
+  ANREDE_MAX, GESCHLECHT_OPTS, SPRACHE_OPTS, anredeAusFormular, anredeFehlt, anredeVon, geschlechtAus, geschlechtAusVorname, spracheAus,
 } from '../../src/lib/crm/anrede.ts'
 
 const WURZEL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -70,6 +70,35 @@ describe('KAN-491: die Anrede', () => {
     assert.equal(anredeVon({ geschlecht: 'w', per_du: true, anrede: '  ', vorname: 'Karin', nachname: 'Huber' }), 'Liebe Karin')
     assert.equal(anredeVon({ geschlecht: null, per_du: true, anrede: 'Servus Robert', nachname: 'Huber' }), 'Servus Robert', 'eigene Anrede braucht kein Geschlecht')
   })
+  test('Englisch (Entscheidung 07.12.2026): Dear Mr/Ms mit Titel; per Du „Dear Vorname“ ohne Geschlecht', () => {
+    assert.equal(anredeVon({ sprache: 'en', geschlecht: 'm', nachname: 'Smith' }), 'Dear Mr Smith')
+    assert.equal(anredeVon({ sprache: 'en', geschlecht: 'w', nachname: 'Smith', titel: 'Dr.' }), 'Dear Ms Dr. Smith')
+    assert.equal(anredeVon({ sprache: 'en', nachname: 'Smith', vorname: 'Kim' }), null, 'per Sie ohne Geschlecht: zu überarbeiten')
+    assert.equal(anredeVon({ sprache: 'en', per_du: true, vorname: 'Kim', nachname: 'Lee' }), 'Dear Kim')
+    assert.equal(anredeVon({ sprache: 'en', per_du: true, anrede: 'Hi Kim', vorname: 'Kim' }), 'Hi Kim')
+    assert.equal(anredeVon({ sprache: 'en', per_du: true, nachname: 'Lee' }), null)
+    assert.equal(anredeVon({ sprache: 'de', geschlecht: 'm', nachname: 'Huber' }), 'Sehr geehrter Herr Huber')
+    assert.equal(anredeVon({ sprache: 'fr', geschlecht: 'm', nachname: 'Huber' }), 'Sehr geehrter Herr Huber', 'unbekannte Sprache = Deutsch')
+    assert.deepEqual(spracheAus(''), { wert: 'de', fehler: null })
+    assert.deepEqual(spracheAus('en'), { wert: 'en', fehler: null })
+    assert.ok(spracheAus('fr').fehler)
+    assert.deepEqual(SPRACHE_OPTS.map(s => s.value), ['de', 'en'])
+    const a = quelle('src/app/(dashboard)/crm/actions.ts')
+    assert.ok(a.includes("if (formData.has('sprache')) {"), 'nur wenn das Formular die Sprache sendet')
+    assert.ok(quelle('src/app/(dashboard)/crm/kontakte/KontakteClient.tsx').includes('<select id="kontakt-sprache" name="sprache" value={sprache}'))
+  })
+  test('Brevo: Anrede als Attribut ANREDE, leer wenn sie fehlt; Ablehnung des Attributs verhindert den Eintrag nicht', () => {
+    const b = quelle('src/lib/newsletter/anredeBrevo.ts')
+    assert.ok(b.includes("export const BREVO_ANREDE = 'ANREDE'"))
+    assert.ok(b.includes("return { [BREVO_ANREDE]: anredeVon(k) ?? '' }"), 'kein Ersatztext')
+    assert.match(b, /catch \{\s+await upsertContact\(basis\)\s+return \{ ohneAnrede: true \}/, 'zweiter Versuch ohne Attribut')
+    assert.ok(b.includes('if (!k?.email || !k.newsletter_bestaetigt || k.anonymisiert_am) return'), 'nur bestätigte Newsletter-Kontakte')
+    assert.ok(b.includes('if (!betrieb?.aktiv || !betrieb.zugang) return'), 'nur mit eigenem Brevo-Konto des Betriebs')
+    const n = quelle('src/app/newsletter/actions.ts')
+    assert.ok(n.includes('await brevoKontaktMitAnrede({ zugang: betrieb.zugang, email: kontakt.email, kontakt, listIds: liste ? [liste] : [] })'))
+    assert.ok(n.includes('newsletter_bestaetigt, geschlecht, per_du, anrede, titel, sprache'))
+    assert.ok(quelle('src/app/(dashboard)/crm/actions.ts').includes('await anredeNachBrevo(tenantId, id)'))
+  })
   test('keine Ersatzanrede: ohne Geschlecht (und ohne eigene Anrede) gibt es keine – der Kontakt ist zu überarbeiten', () => {
     assert.equal(anredeVon({ nachname: 'Huber', vorname: 'Andrea' }), null)
     assert.equal(anredeVon({ geschlecht: 'd', nachname: 'Huber' }), null, 'nur m/w')
@@ -109,8 +138,8 @@ describe('KAN-491: Speichern, Liste, Morgenbericht', () => {
   })
   test('Bearbeiten verliert die neuen Felder nicht: Liste und Detailseite laden sie', () => {
     const l = quelle('src/lib/crm/liste.ts')
-    assert.match(l, /KONTAKT_SPALTEN = '[^']*titel_nachgestellt, geschlecht, per_du, anrede'/)
-    for (const f of ['geschlecht:', 'per_du:', 'anrede:', 'titel:']) assert.ok(l.slice(l.indexOf('export function kontaktAusZeile'), l.indexOf('export type ListenFilter')).includes(f), f)
+    assert.match(l, /KONTAKT_SPALTEN = '[^']*titel_nachgestellt, geschlecht, per_du, anrede, sprache'/)
+    for (const f of ['geschlecht:', 'per_du:', 'anrede:', 'titel:', 'sprache:']) assert.ok(l.slice(l.indexOf('export function kontaktAusZeile'), l.indexOf('export type ListenFilter')).includes(f), f)
   })
   test('Formular: Vorschlag aus dem Vornamen überschreibt eine eigene Wahl nie; Vorschau bzw. Hinweis „Anrede fehlt“', () => {
     const k = quelle('src/app/(dashboard)/crm/kontakte/KontakteClient.tsx')
@@ -135,7 +164,7 @@ describe('KAN-491: Speichern, Liste, Morgenbericht', () => {
     assert.equal(anredeFehltFilter(q), q)
     assert.deepEqual(aufrufe, [
       ['is', 'anonymisiert_am', null],
-      ['or', 'and(geschlecht.is.null,or(per_du.eq.false,anrede.is.null)),and(per_du.eq.true,anrede.is.null,vorname.is.null)'],
+      ['or', 'and(geschlecht.is.null,or(per_du.eq.false,anrede.is.null),or(sprache.is.null,sprache.neq.en,per_du.eq.false)),and(per_du.eq.true,anrede.is.null,vorname.is.null)'],
     ])
     const l = quelle('src/lib/crm/liste.ts')
     assert.ok(l.includes('if (f.anredeFehlt) q = anredeFehltFilter(q)'))
@@ -143,9 +172,10 @@ describe('KAN-491: Speichern, Liste, Morgenbericht', () => {
   })
   test('die Filterregel entspricht anredeVon() === null', () => {
     // dieselbe Logik wie der or()-Filter, in JS nachgebildet
-    const filter = k => (k.geschlecht == null && (!k.per_du || k.anrede == null)) || (k.per_du === true && k.anrede == null && k.vorname == null)
-    for (const geschlecht of [null, 'm', 'w']) for (const per_du of [false, true]) for (const anrede of [null, 'Lieber Robert']) for (const vorname of [null, 'Robert']) {
-      const k = { geschlecht, per_du, anrede, vorname, nachname: 'Huber' }
+    const filter = k => (k.geschlecht == null && (!k.per_du || k.anrede == null) && (k.sprache == null || k.sprache !== 'en' || !k.per_du))
+      || (k.per_du === true && k.anrede == null && k.vorname == null)
+    for (const sprache of [null, 'de', 'en']) for (const geschlecht of [null, 'm', 'w']) for (const per_du of [false, true]) for (const anrede of [null, 'Lieber Robert']) for (const vorname of [null, 'Robert']) {
+      const k = { geschlecht, per_du, anrede, vorname, nachname: 'Huber', sprache }
       assert.equal(filter(k), anredeFehlt(k), JSON.stringify(k))
     }
   })
