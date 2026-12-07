@@ -85,3 +85,23 @@ export function zerlegeTelefon(roh: string | null | undefined, land?: string | n
   if (!/\d/.test(n)) return { vorwahl, nummer: null }
   return { vorwahl, nummer: n }
 }
+
+/**
+ * Telefonfelder eines Formulars (KAN-490): gespeichert werden Vorwahl und nationale Nummer getrennt. Bringt die Nummer
+ * selbst eine bekannte Landesvorwahl mit („+66818702865“, „0066 81 870 2865“), gilt diese – nicht die Auswahl daneben
+ * (Befund Gebeshuber 07.12.2026: +66 im Nummernfeld, Vorwahl blieb auf +43). Eine Nummer ohne „+“/„00“ bleibt, wie sie
+ * eingegeben wurde; eine unbekannte Vorwahl ebenso (lieber unverändert als falsch zerlegt). Leer = null.
+ */
+export function telefonFelder(nummer: unknown, vorwahl?: unknown): { nummer: string | null; vorwahl: string } {
+  const n = typeof nummer === 'string' ? nummer.trim() : ''
+  const v = (typeof vorwahl === 'string' && /^\+\d{1,4}$/.test(vorwahl.trim())) ? vorwahl.trim() : STANDARD_VORWAHL
+  if (!n) return { nummer: null, vorwahl: v }
+  if (/^(\+|00)/.test(n)) {
+    const kompakt = '+' + n.replace(/^00/, '').replace(/[^\d]/g, '')
+    const z = zerlegeTelefon(n)
+    if (z.nummer && kompakt.startsWith(z.vorwahl) && ALLE_VORWAHLEN.includes(z.vorwahl) && kompakt.length > z.vorwahl.length) {
+      return { nummer: z.nummer, vorwahl: z.vorwahl }
+    }
+  }
+  return { nummer: n, vorwahl: v }
+}

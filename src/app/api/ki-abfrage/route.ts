@@ -140,7 +140,7 @@ const TABELLEN_KONTEXT = `
   Veränderung in Stück (Abgänge wie Bruch/Eigenverbrauch/Schwund/Verkauf negativ), bestand_vorher/bestand_nachher,
   grund, verkaufsposten_id (nur bei verkauf/verkauf_storno/ruecknahme/ruecknahme_storno). Verkaufszeilen gibt es erst seit 30.09.2026 – verkaufte
   Mengen und Umsätze daher immer aus verkauf_positionen rechnen, nicht aus dieser Tabelle.
-- kontakte / firmen: Kunden (auch is_lead=true für Leads), segment (privat|gastro|handel|export|grosshandel), stammkunde, plz/ort/land.
+- kontakte / firmen: Kunden (auch is_lead=true für Leads), segment (Enum kundensegment: privat, gastronomie, handel, export, grosshandel, produzent, weinhauer, winzer, leh, hotel, firmenkunde, vinothek, abhof, restaurant, tourismus, medien, importeur, sonstige – „Weinhauer“ heißt seit KAN-490 „Winzer“, beide Werte zusammen auswerten), stammkunde, plz/ort/land.
 - verkaufsposten (Rechnungskopf) ↔ verkauf_positionen (Zeilen): datum, kontakt_id/firma_id, bezahlt, storniert. verkauf_positionen.typ (flasche|tank|sonstiges|trauben), fuellung_id/weinausbau_id/zukauf_id verknüpfen zur verkauften Sache, menge, preis_brutto, rabatt_pct, sonderrabatt_pct (Netto-Betrag = preis_brutto*menge*(1-rabatt_pct/100)*(1-sonderrabatt_pct/100)).
   WICHTIG bei typ='flasche': menge ist die ANZAHL FLASCHEN (Stück, einheit='Stk'), NICHT Liter! Um die
   verkaufte Menge in LITER zu berechnen, IMMER über fuellung_id mit fuellungen verknüpfen und

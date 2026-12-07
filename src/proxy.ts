@@ -124,6 +124,7 @@ export const config = {
   matcher: [
     // KAN-179: manifest.webmanifest ohne Anmeldung abrufbar (sonst Umleitung auf den Login – App nicht installierbar);
     // KAN-180: ebenso der Service Worker (sw.js) und seine statische Offline-Seite (offline.html)
-    '/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|sw\\.js$|offline\\.html$|api/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    // KAN-490: die selbst gehostete Flaggen-Schrift (/fonts/*.woff2) – sonst Umleitung auf den Login und keine Flaggen
+    '/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|sw\\.js$|offline\\.html$|api/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|woff2)$).*)',
   ],
 }

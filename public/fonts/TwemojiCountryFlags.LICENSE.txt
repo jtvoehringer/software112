@@ -1,0 +1,6 @@
+TwemojiCountryFlags.woff2
+Quelle: npm-Paket country-flag-emoji-polyfill 0.1.10 (TalkJS), Code MIT.
+Die Schrift enthaelt nur die Laenderflaggen aus "Twemoji Mozilla".
+Grafiken: Copyright Twitter, Inc. und Mitwirkende, Lizenz CC-BY 4.0
+(https://creativecommons.org/licenses/by/4.0/), Projekt https://github.com/twitter/twemoji
+Verwendung in software:112: Flaggen in der Vorwahl-Auswahl (KAN-490), weil Windows Flaggen-Emojis nicht darstellt.

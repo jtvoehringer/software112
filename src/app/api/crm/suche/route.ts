@@ -151,7 +151,9 @@ export async function GET(req: NextRequest) {
     else {
       query = query.eq('aktiv', true)
       // ist_kunde: Altdaten vor Migration 167 können null sein → zählt als Kunde
-      if (rolle === 'kunde') query = query.or('ist_kunde.is.null,ist_kunde.eq.true')
+      // KAN-490: ein Lead ist noch kein Kunde (ist_kunde = false), muss aber als Käufer wählbar bleiben – sonst
+      // könnte er nie zum Kunden werden
+      if (rolle === 'kunde') query = query.or('ist_kunde.is.null,ist_kunde.eq.true,is_lead.eq.true')
       if (rolle === 'lieferant') query = query.eq('ist_lieferant', true)
       for (const w of suchWoerter(q)) query = query.or(`name.ilike.%${w}%,accountnummer.ilike.%${w}%,ort.ilike.%${w}%`)
     }

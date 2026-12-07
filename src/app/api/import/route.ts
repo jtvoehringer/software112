@@ -441,6 +441,7 @@ export async function POST(req: NextRequest) {
             notizen:            mitHerkunft([mapVal(row, mapping.notizen), emF.fehler ? `Import: E-Mail-Feld unbrauchbar: „${emailRoh}“` : null].filter(Boolean).join('\n') || null),
             ...herkunftFelder,
             aktiv: true, is_lead: leadImport,
+            ...(leadImport ? { ist_kunde: false } : {}),   // KAN-490: ein Lead ist noch kein Kunde
           })
           if (error) { details.push(`Zeile ${i+zeilenBasis}: ${error.message}`); continue }
 

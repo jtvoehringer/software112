@@ -11,7 +11,7 @@
 import { useEffect, useState } from 'react'
 import Link from '@/components/ui/Link'
 import { X, Sparkles, UserPlus, Building2 } from 'lucide-react'
-import { SEGMENTE } from '@/lib/crm/types'
+import { SEGMENTE_KONTAKT } from '@/lib/crm/types'
 import { normalisiereLand } from '@/lib/katalog/laender'
 import LandOptionen from '@/components/crm/LandOptionen'
 import type { LeadVorbelegung } from '@/lib/crm/leadEmail'
@@ -199,7 +199,7 @@ export default function LeadDialog({ mail, onClose, onAngelegt }: Props) {
                 <div><label className={labelCls}>Land</label>
                   <select aria-label="Land" value={land} onChange={e => setLand(e.target.value)} className={inputCls}><LandOptionen aktuell={land} /></select></div>
                 <div><label className={labelCls}>Segment *</label>
-                  <select required aria-label="Segment" value={segment} onChange={e => setSegment(e.target.value)} className={inputCls}>{SEGMENTE.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}</select></div>
+                  <select required aria-label="Segment" value={segment} onChange={e => setSegment(e.target.value)} className={inputCls}>{SEGMENTE_KONTAKT.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}</select></div>
                 <div><label className={labelCls}>Rabattgruppe</label>
                   <select aria-label="Rabattgruppe" value={rabattgruppeId} onChange={e => setRabattgruppeId(e.target.value)} className={inputCls}>
                     <option value="">– keine –</option>

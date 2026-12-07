@@ -9,11 +9,12 @@ import CsvExportKnopf from '@/components/CsvExportKnopf'
 import ImportFilter from '@/components/crm/ImportFilter'
 import type { ImportZaehler } from '@/lib/crm/importBezeichnung'
 import LandOptionen from '@/components/crm/LandOptionen'
+import TelefonEingabe from '@/components/crm/TelefonEingabe'
 import { createKontakt, updateKontakt, pruefeKontaktDublette, deleteKontakt, setzeKontaktAktiv, createAktivitaet, createPipelineEintrag } from '../actions'
 import { loeschenOderDeaktivieren } from '@/lib/stammdaten/loeschDialog'
 import { rueckfrage } from '@/lib/ui/rueckfrage'
 import FehlerMeldung from '@/components/ui/FehlerMeldung'
-import { SEGMENTE, AKTIVITAET_ARTEN, PIPELINE_STUFEN, DIAL_CODES, segmentLabel, segmentFarbe } from '@/lib/crm/types'
+import { SEGMENTE, segmentAuswahl, segmentWaehlbar, AKTIVITAET_ARTEN, PIPELINE_STUFEN, segmentLabel, segmentFarbe } from '@/lib/crm/types'
 import type { KontaktRow } from '@/lib/crm/types'
 import { AlertTriangle, Trash2, Pencil } from 'lucide-react'
 import { fmtEur } from '@/lib/format'
@@ -42,8 +43,10 @@ function inputCls() {
 const QUELLE_NEU = '__neu__'
 
 export function KontaktForm({
-  initial, firmen = [], rabattgruppen = [], quellen = [], defaultSegment, onDone,
+  initial, firmen = [], rabattgruppen = [], quellen = [], defaultSegment, defaultFirmaId, onDone,
 }: {
+  /** KAN-490: neuer Kontakt von der Firmenseite aus – Firma vorbelegt */
+  defaultFirmaId?: string | null
   initial?: KontaktRow | null
   firmen?: FirmaOption[]
   rabattgruppen?: RabattgruppeOption[]
@@ -196,12 +199,12 @@ export function KontaktForm({
           <div>
             <label className="block text-xs font-medium text-s112-text-2 mb-1">Segment *</label>
             <select aria-label="Segment" name="segment" value={segmentVal} onChange={e => setSegmentVal(e.target.value)} required className={inputCls()}>
-              {SEGMENTE.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+              {segmentAuswahl('kontakt', initial?.segment).map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
             </select>
           </div>
           <div>
             <label className="block text-xs font-medium text-s112-text-2 mb-1">Firma</label>
-            <select aria-label="Firma" name="firma_id" defaultValue={v('firma_id')} className={inputCls()}>
+            <select aria-label="Firma" name="firma_id" defaultValue={v('firma_id') || defaultFirmaId || ''} className={inputCls()}>
               <option value="">– keine –</option>
               {/* zugeordnete, aber deaktivierte Firma bleibt wählbar – sonst würde Speichern sie entfernen */}
               {initial?.firma_id && !firmen.some(f => f.id === initial.firma_id) && (
@@ -221,41 +224,11 @@ export function KontaktForm({
         </div>
         <div>
           <label className="block text-xs font-medium text-s112-text-2 mb-1">Telefon</label>
-          <div className="flex gap-1.5">
-            <select
-              name="telefon_vorwahl"
-              defaultValue={initial?.telefon_vorwahl ?? '+43'}
-              onChange={e => {
-                const d = DIAL_CODES.find(x => x.code === e.target.value)
-                if (d) setLandVal(d.iso)
-              }}
-              className="border border-s112-border rounded-lg px-2 py-1.5 text-sm focus:outline-hidden focus:ring-2 focus:ring-s112-teal/40 w-24 shrink-0"
-            >
-              {DIAL_CODES.map(d => (
-                <option key={d.code} value={d.code}>{d.flag} {d.code}</option>
-              ))}
-            </select>
-            <input name="telefon" defaultValue={v('telefon')} className={inputCls()} />
-          </div>
+          <TelefonEingabe name="telefon" vorwahl={initial?.telefon_vorwahl} nummer={initial?.telefon} onLand={setLandVal} inputKlasse={inputCls()} />
         </div>
         <div>
           <label className="block text-xs font-medium text-s112-text-2 mb-1">Mobil</label>
-          <div className="flex gap-1.5">
-            <select
-              name="mobil_vorwahl"
-              defaultValue={initial?.mobil_vorwahl ?? '+43'}
-              onChange={e => {
-                const d = DIAL_CODES.find(x => x.code === e.target.value)
-                if (d) setLandVal(d.iso)
-              }}
-              className="border border-s112-border rounded-lg px-2 py-1.5 text-sm focus:outline-hidden focus:ring-2 focus:ring-s112-teal/40 w-24 shrink-0"
-            >
-              {DIAL_CODES.map(d => (
-                <option key={d.code} value={d.code}>{d.flag} {d.code}</option>
-              ))}
-            </select>
-            <input name="mobil" defaultValue={v('mobil')} className={inputCls()} />
-          </div>
+          <TelefonEingabe name="mobil" vorwahl={initial?.mobil_vorwahl} nummer={initial?.mobil} onLand={setLandVal} inputKlasse={inputCls()} />
         </div>
         <div>
           <label className="block text-xs font-medium text-s112-text-2 mb-1">Straße</label>
@@ -682,11 +655,20 @@ function KontaktKarte({
 
 export type { AktivitaetRow, PipelineRow }
 
+/** KAN-490: ein von der Firma aus angelegter Kontakt startet mit dem Segment der Firma, wenn es bei Kontakten wählbar ist */
+function segmentDerFirma(firmen: FirmaOption[], firmaId: string): string | undefined {
+  const s = firmen.find(f => f.id === firmaId)?.segment
+  return segmentWaehlbar('kontakt', s) ? s : undefined
+}
+
 export default function KontakteClient({
   kontakte, firmen, rabattgruppen, aktivitaetenMap, pipelineMap, writeOk, filter, gesamt, zaehler,
   quellenZaehler = { quellen: [], ohne: 0 },
   importe = [],
+  neuFuerFirma = null,
 }: {
+  /** KAN-490: Aufruf von der Firmenseite („Neuer Kontakt“) – Formular gleich offen, Firma vorbelegt, danach zurück */
+  neuFuerFirma?: string | null
   kontakte: KontaktRow[]
   firmen?: FirmaOption[]
   rabattgruppen?: RabattgruppeOption[]
@@ -707,7 +689,7 @@ export default function KontakteClient({
   const router = useRouter()
   const pathname = usePathname()
   const [pending, startTransition] = useTransition()
-  const [showForm, setShowForm] = useState(false)
+  const [showForm, setShowForm] = useState(Boolean(neuFuerFirma) && writeOk)
   // Quelle-Filterzeile: offen per Klick auf „Quelle“, bei aktivem Filter immer offen
   const [quelleOffen, setQuelleOffen] = useState(false)
   const quelleAktiv = filter.quelle !== ''
@@ -856,8 +838,9 @@ export default function KontakteClient({
           firmen={firmen}
           rabattgruppen={rabattgruppen}
           quellen={quellenListe}
-          defaultSegment={segment !== 'alle' ? segment : undefined}
-          onDone={() => setShowForm(false)}
+          defaultSegment={neuFuerFirma ? segmentDerFirma(firmen ?? [], neuFuerFirma) : segment !== 'alle' ? segment : undefined}
+          defaultFirmaId={neuFuerFirma}
+          onDone={() => { setShowForm(false); if (neuFuerFirma) router.push(`/crm/firmen/${neuFuerFirma}`) }}
         />
       )}
 

@@ -147,6 +147,7 @@ export default async function KontaktePage({ searchParams }: { searchParams: Pro
         zaehler={zaehler}
         quellenZaehler={quellenZaehler}
         importe={importe}
+        neuFuerFirma={typeof sp.neu_firma === 'string' && firmen.some(f => f.id === sp.neu_firma) ? sp.neu_firma : null}
       />
     </div>
   )

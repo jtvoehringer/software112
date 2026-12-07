@@ -110,9 +110,10 @@ export function schnellAnlagePruefen(e: SchnellPartnerEingabe): SchnellPruefung 
         name,
         segment: 'handel',            // Standard des CRM-Firmenformulars
         zahlungsziel_tage: '30',      // Standard des CRM-Firmenformulars
-        ist_kunde: String(istKunde),
+        // Neue Datensätze starten im CRM als Lead (Migration 034) – ein reiner Lieferant ist kein Verkaufs-Lead.
+        // KAN-490: ein Lead trägt „Kunde“ noch nicht (das setzt der erste Verkauf); die Kundensuche findet ihn trotzdem.
+        ist_kunde: 'false',
         ist_lieferant: String(istLieferant),
-        // Neue Datensätze starten im CRM als Lead (Migration 034) – ein reiner Lieferant ist kein Verkaufs-Lead
         is_lead: String(istKunde),
       },
     }

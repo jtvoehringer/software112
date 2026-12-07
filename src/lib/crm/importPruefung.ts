@@ -15,7 +15,7 @@ export type ImportZeilenTyp = 'kontakte' | 'firmen'
 
 /** Werte des DB-Enums kundensegment – dieselben wie SEGMENTE in lib/crm/types.ts (Test vergleicht) */
 export const SEGMENT_WERTE = [
-  'privat', 'gastronomie', 'handel', 'export', 'grosshandel', 'produzent', 'weinhauer',
+  'privat', 'gastronomie', 'handel', 'export', 'grosshandel', 'produzent', 'weinhauer', 'winzer', 'leh', 'hotel',
   'firmenkunde', 'vinothek', 'abhof', 'restaurant', 'tourismus', 'medien', 'importeur', 'sonstige',
 ] as const
 export type SegmentWert = (typeof SEGMENT_WERTE)[number]
@@ -29,7 +29,10 @@ export const SEGMENT_MAP: Readonly<Record<string, SegmentWert>> = {
   'export': 'export',
   'grosshandel': 'grosshandel', 'großhandel': 'grosshandel', 'wholesale': 'grosshandel',
   'produzent': 'produzent',
-  'weinhauer': 'weinhauer', 'winzer': 'weinhauer', 'weingut': 'weinhauer',
+  // KAN-490: Winzer ersetzt Weinhauer; LEH = Lebensmitteleinzelhandel
+  'weinhauer': 'winzer', 'winzer': 'winzer', 'weingut': 'winzer',
+  'leh': 'leh', 'lebensmitteleinzelhandel': 'leh', 'lebensmittelhandel': 'leh', 'supermarkt': 'leh',
+  'hotel': 'hotel', 'hotellerie': 'hotel',
   'firmenkunde': 'firmenkunde',
   'vinothek': 'vinothek',
   'ab hof': 'abhof', 'ab-hof': 'abhof', 'abhof': 'abhof',

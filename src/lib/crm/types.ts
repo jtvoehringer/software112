@@ -1,6 +1,13 @@
 import { landOptionen } from '@/lib/katalog/laender'
 
 // ── Segment-Definitionen ──────────────────────────────────────────────────────
+// SEGMENTE = alle Werte des DB-Enums kundensegment mit Beschriftung und Farbe (Anzeige, Filter, Auswertungen).
+// Wählbar sind je nach Art nur SEGMENTE_KONTAKT bzw. SEGMENTE_FIRMA (KAN-490, Entscheidung Jörgen 07.12.2026):
+//   Kontakte ohne Firmenkunde, Produzent, Weinhauer, Export; neu Winzer, LEH und Hotel.
+//   Firmen ohne Privat; neu LEH und Hotel; Winzer ersetzt Weinhauer (Bestand wird umgestellt).
+//   Visitenkarten-Scan: Kontakt und Firma bekommen dasselbe Segment (SEGMENTE_GEMEINSAM).
+// Ein Datensatz mit einem nicht mehr wählbaren Wert zeigt ihn weiter an und behält ihn beim Speichern
+// (segmentAuswahl mit dem bisherigen Wert) – Werte lassen sich aus dem Enum nicht löschen.
 
 export const SEGMENTE = [
   { value: 'privat',      label: 'Privat',       farbe: 'bg-s112-blue-100 text-s112-blue-700'   },
@@ -10,6 +17,10 @@ export const SEGMENTE = [
   { value: 'grosshandel', label: 'Großhandel',         farbe: 'bg-[#F2F3F5] text-s112-text'   },
   { value: 'produzent',   label: 'Produzent',           farbe: 'bg-s112-err-bg text-s112-err-fg'    },
   { value: 'weinhauer',   label: 'Weinhauer',           farbe: 'bg-s112-ok-bg text-s112-ok-fg'     },
+  // KAN-490 (07.12.2026): Winzer ersetzt Weinhauer; LEH = Lebensmitteleinzelhandel
+  { value: 'winzer',      label: 'Winzer',              farbe: 'bg-s112-ok-bg text-s112-ok-fg'     },
+  { value: 'leh',         label: 'LEH',                 farbe: 'bg-[#F2F3F5] text-s112-text-1'     },
+  { value: 'hotel',       label: 'Hotel',               farbe: 'bg-s112-warn-bg text-s112-warn-fg'  },
   // Migration 185 (1.9.2026) – ergänzt auf Kundenwunsch um die Kundengruppen
   // aus dem DKB-Altsystem-Import (Kontakte_Firmen_DKB.csv), damit diese beim
   // Import nicht mehr pauschal auf einen Standardwert fallen.
@@ -25,6 +36,51 @@ export const SEGMENTE = [
 ] as const
 
 export type Kundensegment = (typeof SEGMENTE)[number]['value']
+
+export type SegmentArt = 'kontakt' | 'firma'
+
+/** Bei der jeweiligen Art nicht (mehr) wählbar */
+const SEGMENT_NICHT_WAEHLBAR: Readonly<Record<SegmentArt, readonly Kundensegment[]>> = {
+  kontakt: ['firmenkunde', 'produzent', 'weinhauer', 'export'],
+  firma: ['privat', 'weinhauer'],
+}
+
+export const SEGMENTE_KONTAKT = SEGMENTE.filter(s => !SEGMENT_NICHT_WAEHLBAR.kontakt.includes(s.value))
+export const SEGMENTE_FIRMA = SEGMENTE.filter(s => !SEGMENT_NICHT_WAEHLBAR.firma.includes(s.value))
+/** Bei Kontakten UND Firmen wählbar – für Anlagen, die beiden dasselbe Segment geben (Visitenkarten-Scan) */
+export const SEGMENTE_GEMEINSAM = SEGMENTE_KONTAKT.filter(s => SEGMENTE_FIRMA.some(f => f.value === s.value))
+
+/** Ist das Segment bei dieser Art wählbar? */
+export function segmentWaehlbar(art: SegmentArt, value: unknown): value is Kundensegment {
+  return typeof value === 'string' && (art === 'kontakt' ? SEGMENTE_KONTAKT : SEGMENTE_FIRMA).some(s => s.value === value)
+}
+
+/** Darf dieses Segment gespeichert werden? Wählbar – oder der bisherige Wert des Datensatzes (bleibt unverändert). */
+export function segmentErlaubt(art: SegmentArt, value: unknown, bisher?: string | null): boolean {
+  return segmentWaehlbar(art, value) || (typeof value === 'string' && value !== '' && value === bisher && SEGMENTE.some(s => s.value === value))
+}
+
+/** Einträge einer Segment-Auswahl: die wählbaren, dazu der bisherige Wert des Datensatzes, falls er nicht mehr wählbar ist */
+export function segmentAuswahl(art: SegmentArt, bisher?: string | null): { value: string; label: string }[] {
+  const liste: { value: string; label: string }[] = (art === 'kontakt' ? SEGMENTE_KONTAKT : SEGMENTE_FIRMA).map(s => ({ value: s.value, label: s.label }))
+  if (bisher && !liste.some(s => s.value === bisher)) {
+    const alt = SEGMENTE.find(s => s.value === bisher)
+    if (alt) liste.unshift({ value: alt.value, label: `${alt.label} (nicht mehr wählbar)` })
+  }
+  return liste
+}
+
+/**
+ * KAN-490 (Jörgen 07.12.2026): Solange eine Firma Lead ist, ist sie noch kein Kunde – „Kunde“ wird erst mit dem ersten
+ * Verkauf gesetzt (createVerkauf) bzw. wenn jemand den Lead von Hand auf „Aktiv“ stellt. Bisher war bei jedem Lead
+ * „Kunde“ angekreuzt (Standard der Datenbank). Die Kundensuche findet Leads trotzdem (api/crm/suche).
+ */
+export function kundeBeiLead(istLead: boolean, istKunde: boolean): boolean {
+  return istLead ? false : istKunde
+}
+
+/** Standard-Segment einer neuen Firma, wenn nichts Passendes gewählt ist */
+export const SEGMENT_FIRMA_STANDARD: Kundensegment = 'firmenkunde'
 
 export function segmentLabel(value: string | null | undefined): string {
   return SEGMENTE.find(s => s.value === value)?.label ?? value ?? '–'

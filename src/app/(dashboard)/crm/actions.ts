@@ -11,8 +11,10 @@ import { ladeBezuege, istBezugsSperre } from '@/lib/stammdaten/bezuege'
 import { bezugsMeldung, hatBezug } from '@/lib/stammdaten/bezugText'
 import { pruefeEmailFelder, einzelneEmail } from '@/lib/crm/email'
 import { dezimal, zahlAus, ganzzahlAus } from '@/lib/format'
-import { POSITION_MAX, QUELLE_MAX, bereinigterText } from '@/lib/crm/liste'
+import { KONTAKT_SUCHSPALTEN, POSITION_MAX, QUELLE_MAX, bereinigterText, suchFilter, suchWoerter } from '@/lib/crm/liste'
 import { normalisiereLand } from '@/lib/katalog/laender'
+import { telefonFelder, vorwahlFuerLand } from '@/lib/crm/telefon'
+import { SEGMENT_FIRMA_STANDARD, kundeBeiLead, segmentErlaubt, segmentWaehlbar, type SegmentArt } from '@/lib/crm/types'
 import { nurGesendeteFelder } from '@/lib/crm/formFelder'   // Bearbeiten: nur gesendete Felder ändern (02.10.2026)
 import { ladeMandantMitglieder } from '@/lib/aufgaben/mitglieder'
 import { benachrichtigeAktivitaet } from '@/lib/benachrichtigungen/server'
@@ -198,6 +200,27 @@ function betriebNrFeld(formData: FormData): { fehler: string } | { fehler?: unde
   return p.ok ? { wert: p.wert } : { fehler: p.fehler }
 }
 
+/** KAN-490: Segment prüfen – wählbar für diese Art, oder der bisherige Wert des Datensatzes (bleibt stehen). Ohne
+ *  Prüfung lehnte bisher erst die Datenbank einen unbekannten Wert ab; ein bei Kontakten nicht mehr wählbarer Wert
+ *  (Firmenkunde, Produzent, Weinhauer, Export) käme über ein altes Formular sonst wieder herein. */
+function segmentFehler(art: SegmentArt, wert: unknown, bisher?: string | null): string | null {
+  if (segmentErlaubt(art, wert, bisher)) return null
+  return art === 'kontakt' ? 'Bitte ein Segment aus der Liste der Kontakte wählen.' : 'Bitte ein Segment aus der Liste der Firmen wählen.'
+}
+
+/** Telefon bzw. Mobil samt Vorwahl aus dem Formular (KAN-490): eine in die Nummer getippte Landesvorwahl gilt und
+ *  wird abgetrennt – siehe telefonFelder(). */
+function telefonPaar(formData: FormData, feld: 'telefon' | 'mobil'): Record<string, string | null> {
+  const t = telefonFelder(formData.get(feld), formData.get(`${feld}_vorwahl`))
+  return { [feld]: t.nummer, [`${feld}_vorwahl`]: t.vorwahl }
+}
+
+/** Dasselbe für Werte, die nicht aus einem Formular kommen (Visitenkarte, Lead aus E-Mail): Vorwahl des Landes als Standard */
+function telefonWerte(feld: 'telefon' | 'mobil', nummer: string | null | undefined, land: string | null | undefined): Record<string, string | null> {
+  const t = telefonFelder(nummer, vorwahlFuerLand(land))
+  return { [feld]: t.nummer, [`${feld}_vorwahl`]: t.vorwahl }
+}
+
 /** Anlage eines Kontakts – gemeinsam für das CRM-Formular und die Schnellanlage aus der Partner-Suche (KAN-353).
  *  Betrieb der Seite, Schreibsperre und Schreibrecht prüft der Aufrufer vorher (getTenantId); Prüfungen werfen AktionsFehler. */
 async function kontaktEinfuegen(supabase: AR, tenantId: string, formData: FormData): Promise<{ error?: string; id?: string; accountnummer?: string | null }> {
@@ -205,6 +228,8 @@ async function kontaktEinfuegen(supabase: AR, tenantId: string, formData: FormDa
     if (em.fehler) return { error: em.fehler }
     const bnr = betriebNrFeld(formData)
     if (bnr.fehler !== undefined) return { error: bnr.fehler }
+    const segFehler = segmentFehler('kontakt', formData.get('segment'))
+    if (segFehler) return { error: segFehler }
     const payload: AR = {
       ...kontaktPositionQuelle(formData),
       ...kontaktTitel(formData),
@@ -215,10 +240,8 @@ async function kontaktEinfuegen(supabase: AR, tenantId: string, formData: FormDa
       firma_id:    (formData.get('firma_id') as string) || null,
       email:       em.email,
       email_weitere: em.email_weitere,
-      telefon:          (formData.get('telefon')          as string) || null,
-      telefon_vorwahl:  (formData.get('telefon_vorwahl') as string) || '+43',
-      mobil:            (formData.get('mobil')            as string) || null,
-      mobil_vorwahl:    (formData.get('mobil_vorwahl')    as string) || '+43',
+      ...telefonPaar(formData, 'telefon'),   // KAN-490: Vorwahl aus der Nummer gilt
+      ...telefonPaar(formData, 'mobil'),
       strasse:     (formData.get('strasse') as string) || null,
       plz:         (formData.get('plz')     as string) || null,
       ort:         (formData.get('ort')     as string) || null,
@@ -251,8 +274,12 @@ export async function updateKontakt(id: string, formData: FormData): Promise<{ e
     const bnr = betriebNrFeld(formData)
     if (bnr.fehler !== undefined) return { error: bnr.fehler }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Supabase-Typen ohne Tabellenschema (Konvention)
-    const { data: titelAlt, error: titelErr } = await (supabase.from('kontakte') as any).select('titel').eq('id', id).eq('tenant_id', tenantId).maybeSingle()
+    const { data: titelAlt, error: titelErr } = await (supabase.from('kontakte') as any).select('titel, segment').eq('id', id).eq('tenant_id', tenantId).maybeSingle()
     if (titelErr) return { error: dbFehlerText(titelErr, 'Kontakt konnte nicht geladen werden') }
+    if (formData.has('segment')) {
+      const segFehler = segmentFehler('kontakt', formData.get('segment'), (titelAlt as AR | null)?.segment ?? null)
+      if (segFehler) return { error: segFehler }
+    }
     const payload: AR = nurGesendeteFelder(formData, {
       ...kontaktPositionQuelle(formData),
       ...kontaktTitel(formData, (titelAlt as AR | null)?.titel ?? null),
@@ -262,10 +289,8 @@ export async function updateKontakt(id: string, formData: FormData): Promise<{ e
       firma_id:   (formData.get('firma_id') as string) || null,
       email:      em.email,
       email_weitere: em.email_weitere,
-      telefon:          (formData.get('telefon')          as string) || null,
-      telefon_vorwahl:  (formData.get('telefon_vorwahl') as string) || '+43',
-      mobil:            (formData.get('mobil')            as string) || null,
-      mobil_vorwahl:    (formData.get('mobil_vorwahl')    as string) || '+43',
+      ...telefonPaar(formData, 'telefon'),   // KAN-490: Vorwahl aus der Nummer gilt
+      ...telefonPaar(formData, 'mobil'),
       strasse:    (formData.get('strasse') as string) || null,
       plz:        (formData.get('plz')     as string) || null,
       ort:        (formData.get('ort')     as string) || null,
@@ -287,6 +312,77 @@ export async function updateKontakt(id: string, formData: FormData): Promise<{ e
     absenderIndexVerwerfen(tenantId)
     revalidatePath('/crm/kontakte')
     revalidatePath('/crm/kontakte/[id]', 'page')
+    return {}
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : 'Unbekannter Fehler' }
+  }
+}
+
+// ── Kontakt an der Firma zuordnen (KAN-490) ───────────────────────────────────
+// Die Zuordnung gab es nur am Kontakt (Feld „Firma“); die Firmenseite bekommt „Kontakt zuordnen“.
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export type ZuordnenTreffer = {
+  id: string; name: string; accountnummer: string | null; ort: string | null; email: string | null
+  /** Firma, der der Kontakt derzeit zugeordnet ist (null = keine) */
+  firma_id: string | null; firma_name: string | null
+}
+
+/** Aktive Kontakte des Betriebs zur Suche, ohne die schon dieser Firma zugeordneten; höchstens 20 */
+export async function sucheKontakteZumZuordnen(firmaId: string, q: string): Promise<{ treffer?: ZuordnenTreffer[]; error?: string }> {
+  try {
+    const supabase = await createSupabaseServerClient()
+    const tenantId = await getTenantId()
+    if (!UUID.test(firmaId)) return { error: 'Firma nicht gefunden.' }
+    if (q.trim().length < 2 || suchWoerter(q).length === 0) return { treffer: [] }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Supabase-Typen ohne Tabellenschema (Konvention)
+    let abfrage = (supabase.from('kontakte') as any)
+      .select('id, vorname, nachname, accountnummer, ort, email, firma_id, firmen:firma_id(name)')
+      .eq('tenant_id', tenantId).eq('aktiv', true).is('anonymisiert_am', null)
+      .or(`firma_id.is.null,firma_id.neq.${firmaId}`)
+    for (const f of suchFilter(KONTAKT_SUCHSPALTEN, q)) abfrage = abfrage.or(f)
+    const { data, error } = await abfrage.order('nachname').order('id').limit(20)
+    if (error) return { error: dbFehlerText(error, 'Kontakte konnten nicht gesucht werden') }
+    return {
+      treffer: ((data ?? []) as AR[]).map(k => ({
+        id: k.id as string,
+        name: [k.vorname, k.nachname].filter(Boolean).join(' '),
+        accountnummer: k.accountnummer ?? null, ort: k.ort ?? null, email: k.email ?? null,
+        firma_id: k.firma_id ?? null, firma_name: (k.firmen as AR | null)?.name ?? null,
+      })),
+    }
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : 'Unbekannter Fehler' }
+  }
+}
+
+/** Ordnet einen Kontakt der Firma zu. Ist er schon einer anderen Firma zugeordnet, nur mit `ersetzen` (nach Rückfrage). */
+export async function kontaktFirmaZuordnen(kontaktId: string, firmaId: string, ersetzen = false): Promise<{ error?: string }> {
+  try {
+    const supabase = await createSupabaseServerClient()
+    const tenantId = await getTenantId()
+    if (!UUID.test(kontaktId) || !UUID.test(firmaId)) return { error: 'Kontakt oder Firma nicht gefunden.' }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Supabase-Typen ohne Tabellenschema (Konvention)
+    const { data: f, error: fErr } = await (supabase.from('firmen') as any).select('id, name, aktiv').eq('id', firmaId).eq('tenant_id', tenantId).maybeSingle()
+    if (fErr) return { error: dbFehlerText(fErr, 'Firma konnte nicht geladen werden') }
+    if (!f) return { error: 'Firma nicht gefunden.' }
+    if ((f as AR).aktiv === false) return { error: 'Die Firma ist deaktiviert – bitte zuerst reaktivieren.' }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Supabase-Typen ohne Tabellenschema (Konvention)
+    const { data: k, error: kErr } = await (supabase.from('kontakte') as any).select('id, firma_id, anonymisiert_am').eq('id', kontaktId).eq('tenant_id', tenantId).maybeSingle()
+    if (kErr) return { error: dbFehlerText(kErr, 'Kontakt konnte nicht geladen werden') }
+    if (!k || (k as AR).anonymisiert_am) return { error: 'Kontakt nicht gefunden.' }
+    const bisher = ((k as AR).firma_id as string | null) ?? null
+    if (bisher === firmaId) return {}
+    if (bisher && !ersetzen) return { error: 'Der Kontakt ist bereits einer anderen Firma zugeordnet.' }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Supabase-Typen ohne Tabellenschema (Konvention)
+    const { data: geaendert, error } = await (supabase.from('kontakte') as any)
+      .update({ firma_id: firmaId, aktualisiert_am: new Date().toISOString() }).eq('id', kontaktId).eq('tenant_id', tenantId).select('id')
+    if (error) return { error: dbFehlerText(error) }
+    if (!(geaendert as unknown[] | null)?.length) return { error: NICHT_GESPEICHERT }
+    revalidatePath('/crm/kontakte')
+    revalidatePath('/crm/kontakte/[id]', 'page')
+    revalidatePath('/crm/firmen/[id]', 'page')
     return {}
   } catch (err) {
     return { error: err instanceof Error ? err.message : 'Unbekannter Fehler' }
@@ -427,7 +523,7 @@ export async function kontaktZuFirmaUmwandeln(
     const payload: AR = {
       tenant_id:         tenantId,
       name,
-      segment:           eingabe.segment || k.segment || 'gastronomie',
+      segment:           segmentWaehlbar('firma', eingabe.segment) ? eingabe.segment : segmentWaehlbar('firma', k.segment) ? k.segment : 'gastronomie',
       strasse:           k.strasse ?? null,
       plz:               k.plz ?? null,
       ort:               k.ort ?? null,
@@ -446,7 +542,7 @@ export async function kontaktZuFirmaUmwandeln(
       skonto_pct:        k.skonto_pct ?? 0,
       skonto_tage:       k.skonto_tage ?? 10,
       is_lead:           !!k.is_lead,
-      ist_kunde:         true,
+      ist_kunde:         !k.is_lead,   // KAN-490: ein Lead ist noch kein Kunde
       ist_lieferant:     false,
       aktiv:             true,
       // Herkunftskennzeichnung (Migration 192) mitnehmen, damit ein
@@ -505,6 +601,8 @@ async function firmaEinfuegen(supabase: AR, tenantId: string, formData: FormData
     if (em.fehler) return { error: em.fehler }
     const bnr = betriebNrFeld(formData)
     if (bnr.fehler !== undefined) return { error: bnr.fehler }
+    const segFehler = segmentFehler('firma', formData.get('segment'))
+    if (segFehler) return { error: segFehler }
     const payload: AR = {
       tenant_id:          tenantId,
       name:               formData.get('name') as string,
@@ -513,10 +611,8 @@ async function firmaEinfuegen(supabase: AR, tenantId: string, formData: FormData
       plz:                (formData.get('plz') as string) || null,
       ort:                (formData.get('ort') as string) || null,
       land:               landPruefen(formData.get('land')),
-      telefon:            (formData.get('telefon')          as string) || null,
-      telefon_vorwahl:    (formData.get('telefon_vorwahl') as string) || '+43',
-      mobil:              (formData.get('mobil')          as string) || null,
-      mobil_vorwahl:      (formData.get('mobil_vorwahl') as string) || '+43',
+      ...telefonPaar(formData, 'telefon'),   // KAN-490: Vorwahl aus der Nummer gilt
+      ...telefonPaar(formData, 'mobil'),
       email:              em.email,
       email_weitere:      em.email_weitere,
       website:            (formData.get('website') as string) || null,
@@ -534,7 +630,7 @@ async function firmaEinfuegen(supabase: AR, tenantId: string, formData: FormData
       // Migration 167 - Default ist_kunde=true/ist_lieferant=false, außer das
       // Formular sendet explizit einen anderen Wert (z.B. Lieferanten-
       // Schnellanlage aus der Belege-OCR, siehe buchhaltung/belege/[id]).
-      ist_kunde:     formData.get('ist_kunde')     !== 'false',
+      ist_kunde:     kundeBeiLead(formData.get('is_lead') === 'true', formData.get('ist_kunde') !== 'false'),   // KAN-490: Lead ist noch kein Kunde
       ist_lieferant: formData.get('ist_lieferant') === 'true',
     }
     payload.accountnummer = await generateAccountnummer(tenantId)
@@ -555,6 +651,14 @@ export async function updateFirma(id: string, formData: FormData): Promise<{ err
     if (em.fehler) return { error: em.fehler }
     const bnr = betriebNrFeld(formData)
     if (bnr.fehler !== undefined) return { error: bnr.fehler }
+    if (formData.has('segment')) {
+      // KAN-490: der bisherige Wert darf stehen bleiben, auch wenn er nicht mehr wählbar ist
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Supabase-Typen ohne Tabellenschema (Konvention)
+      const { data: alt, error: altErr } = await (supabase.from('firmen') as any).select('segment').eq('id', id).eq('tenant_id', tenantId).maybeSingle()
+      if (altErr) return { error: dbFehlerText(altErr, 'Firma konnte nicht geladen werden') }
+      const segFehler = segmentFehler('firma', formData.get('segment'), (alt as AR | null)?.segment ?? null)
+      if (segFehler) return { error: segFehler }
+    }
     const payload: AR = nurGesendeteFelder(formData, {
       name:               formData.get('name') as string,
       segment:            formData.get('segment') as string,
@@ -562,10 +666,8 @@ export async function updateFirma(id: string, formData: FormData): Promise<{ err
       plz:                (formData.get('plz') as string) || null,
       ort:                (formData.get('ort') as string) || null,
       land:               landPruefen(formData.get('land')),
-      telefon:            (formData.get('telefon')          as string) || null,
-      telefon_vorwahl:    (formData.get('telefon_vorwahl') as string) || '+43',
-      mobil:              (formData.get('mobil')          as string) || null,
-      mobil_vorwahl:      (formData.get('mobil_vorwahl') as string) || '+43',
+      ...telefonPaar(formData, 'telefon'),   // KAN-490: Vorwahl aus der Nummer gilt
+      ...telefonPaar(formData, 'mobil'),
       email:              em.email,
       email_weitere:      em.email_weitere,
       website:            (formData.get('website') as string) || null,
@@ -580,7 +682,7 @@ export async function updateFirma(id: string, formData: FormData): Promise<{ err
       skonto_pct:       parseFloat(dezimal(formData.get('skonto_pct') as string)) || 0,
       skonto_tage:      (ganzzahlAus(formData.get('skonto_tage')) ?? 10),
       is_lead: formData.get('is_lead') === 'true',
-      ist_kunde:     formData.get('ist_kunde')     !== 'false',
+      ist_kunde:     kundeBeiLead(formData.get('is_lead') === 'true', formData.get('ist_kunde') !== 'false'),   // KAN-490: Lead ist noch kein Kunde
       ist_lieferant: formData.get('ist_lieferant') === 'true',
     })
     payload.aktualisiert_am = new Date().toISOString()
@@ -834,16 +936,26 @@ export async function createLeadFromVisitkarte(kontakt: {
   plz: string | null
   ort: string | null
   land: string | null
-}): Promise<{ kontaktId?: string; error?: string }> {
+}, segment?: string | null): Promise<{ kontaktId?: string; error?: string }> {
   try {
     const supabase = await createSupabaseServerClient()
     const tenantId = await getTenantId()
+
+    // KAN-490 (Jörgen 07.12.2026): Kontakt und Firma einer Visitenkarte bekommen dasselbe Segment – bisher wurde der
+    // Kontakt immer „Privat“ und die Firma bekam den Standard der Datenbank („Handel“). Mit Firma muss das Segment
+    // bei beiden wählbar sein; ohne Firma gilt die Liste der Kontakte (Standard „Privat“).
+    const mitFirma = Boolean(kontakt.firma)
+    const seg = segment || (mitFirma ? '' : 'privat')
+    if (!segmentWaehlbar('kontakt', seg) || (mitFirma && !segmentWaehlbar('firma', seg))) {
+      return { error: mitFirma ? 'Bitte ein Segment wählen – es gilt für den Kontakt und die Firma.' : 'Bitte ein Segment wählen.' }
+    }
 
     // Firma anlegen falls vorhanden
     let firmaId: string | null = null
     if (kontakt.firma) {
       const { data: f, error: firmaError } = await (supabase.from('firmen') as any).insert({
-        tenant_id: tenantId, name: kontakt.firma, aktiv: true, is_lead: true,
+        tenant_id: tenantId, name: kontakt.firma, aktiv: true, is_lead: true, segment: seg,
+        ist_kunde: false, ist_lieferant: false,   // KAN-490: ein Lead ist noch kein Kunde (die DB setzt sonst „Kunde“)
         strasse: kontakt.strasse, plz: kontakt.plz, ort: kontakt.ort, land: normalisiereLand(kontakt.land) ?? 'AT',
       }).eq('tenant_id', tenantId).select().single()
       if (firmaError) return { error: dbFehlerText(firmaError) }
@@ -856,8 +968,8 @@ export async function createLeadFromVisitkarte(kontakt: {
       vorname: kontakt.vorname || null,
       nachname: kontakt.nachname || '(unbekannt)',
       email: kontakt.email || null,
-      telefon: kontakt.telefon || null,
-      mobil: kontakt.mobil || null,
+      ...telefonWerte('telefon', kontakt.telefon, normalisiereLand(kontakt.land) ?? 'AT'),
+      ...telefonWerte('mobil', kontakt.mobil, normalisiereLand(kontakt.land) ?? 'AT'),
       strasse: kontakt.strasse || null,
       plz: kontakt.plz || null,
       ort: kontakt.ort || null,
@@ -866,7 +978,7 @@ export async function createLeadFromVisitkarte(kontakt: {
       notizen: kontakt.position ? `Position: ${kontakt.position}` : null,
       aktiv: true, stammkunde: false, newsletter: false,
       newsletter_bestaetigt: false, is_lead: true,
-      segment: 'privat',
+      segment: seg,
     }).eq('tenant_id', tenantId).select().single()
     if (kontaktError) return { error: dbFehlerText(kontaktError) }
 
@@ -929,10 +1041,11 @@ export async function createLeadAusEmail(d: LeadAusEmailDaten): Promise<{ kontak
       const website = d.firma.website?.trim() || null
       const { data: f, error: fe } = await (supabase.from('firmen') as any).insert({
         tenant_id: tenantId, name: d.firma.name.trim(), aktiv: true, is_lead: true,
-        segment: d.firma.segment && d.firma.segment !== 'privat' ? d.firma.segment : (d.segment !== 'privat' ? d.segment : 'firmenkunde'),
+        ist_kunde: false, ist_lieferant: false,   // KAN-490: ein Lead ist noch kein Kunde
+        segment: segmentWaehlbar('firma', d.firma.segment) ? d.firma.segment : segmentWaehlbar('firma', d.segment) ? d.segment : SEGMENT_FIRMA_STANDARD,
         strasse: d.strasse || null, plz: d.plz || null, ort: d.ort || null, land,
         website: website ? (website.startsWith('http') ? website : `https://${website}`) : null,
-        telefon: d.telefon || null,
+        ...telefonWerte('telefon', d.telefon, land),
         accountnummer: await generateAccountnummer(tenantId),
         notizen: d.mail ? `Lead aus E-Mail vom ${d.mail.datum.slice(0, 10)} („${d.mail.betreff}“)` : null,
       }).eq('tenant_id', tenantId).select('id').single()
@@ -953,12 +1066,12 @@ export async function createLeadAusEmail(d: LeadAusEmailDaten): Promise<{ kontak
       tenant_id: tenantId,
       vorname: d.vorname?.trim() || null,
       nachname,
-      segment: d.segment || 'privat',
+      segment: segmentWaehlbar('kontakt', d.segment) ? d.segment : 'privat',
       firma_id: firmaId,
       email: emailStd ?? (absender || null),
       email_weitere: emailStd ? emailWeitere : [],
-      telefon: d.telefon?.trim() || null,
-      mobil: d.mobil?.trim() || null,
+      ...telefonWerte('telefon', d.telefon, land),
+      ...telefonWerte('mobil', d.mobil, land),
       strasse: d.strasse?.trim() || null, plz: d.plz?.trim() || null, ort: d.ort?.trim() || null, land,
       notizen: notizenTeile.join('\n') || null,
       aktiv: true, stammkunde: false, newsletter: false, newsletter_bestaetigt: false, is_lead: true,
