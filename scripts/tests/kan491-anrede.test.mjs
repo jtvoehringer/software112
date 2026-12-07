@@ -34,6 +34,11 @@ describe('KAN-491: Geschlecht aus dem Vornamen – nur wenn eindeutig', () => {
       assert.equal(geschlechtAusVorname(n), 'w', n)
     }
   })
+  test('zweite Liste (freigegeben 07.12.2026): weitere eindeutige Namen, Uneindeutiges bleibt offen', () => {
+    for (const n of ['René', 'Heimo', 'Sepp', 'Rüdiger', 'Zbigniew', 'Hiroshi']) assert.equal(geschlechtAusVorname(n), 'm', n)
+    for (const n of ['Sigrid', 'Anneliese', 'Gabi', 'Bärbel', 'Krystyna', 'Akiko']) assert.equal(geschlechtAusVorname(n), 'w', n)
+    for (const n of ['Andrea', 'Gabriele', 'Jan', 'Kim', 'Kai', 'Toni', 'Mag', 'Ing']) assert.equal(geschlechtAusVorname(n), null, n)
+  })
   test('unsichere Namen bleiben offen – nie raten', () => {
     for (const n of ['Andrea', 'Nicola', 'Kim', 'Sascha', 'Toni', 'Simone', 'Gabriele', 'Jan', 'Robin', 'Dominique', 'Jean', 'Alex', 'Chris', 'Kai', 'Luca', 'Xiaoming', 'Somchai']) {
       assert.equal(geschlechtAusVorname(n), null, n)
