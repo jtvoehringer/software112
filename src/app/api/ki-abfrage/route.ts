@@ -317,7 +317,7 @@ export async function POST(req: NextRequest) {
 
     const schemaText = await ladeSchemaText(supabase)
     const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
-    const model = process.env.KI_ABFRAGE_MODEL || 'claude-sonnet-4-5-20250929'
+    const model = process.env.KI_ABFRAGE_MODEL || 'claude-sonnet-5-5'
 
     let inputTokens = 0, outputTokens = 0
     let queryParams: R | null = null
@@ -334,21 +334,30 @@ export async function POST(req: NextRequest) {
     for (let versuch = 0; versuch < 2; versuch++) {
       const msg = await client.messages.create({
         model,
-        max_tokens: 1200,
+        // Sonnet 5.5 denkt standardmäßig mit; Thinking zählt gegen max_tokens (vorher 1200 ohne Thinking)
+        max_tokens: 8000,
+        output_config: { effort: 'medium' },
         system: systemPrompt(schemaText),
         messages,
       })
       inputTokens += msg.usage.input_tokens
       outputTokens += msg.usage.output_tokens
 
-      const rawText = (msg.content[0] as R).text as string
+      if (msg.stop_reason === 'refusal') {
+        queryParams = null
+        letzterFehler = 'Die KI hat diese Frage abgelehnt – bitte anders formulieren.'
+        break
+      }
+      // Nach Block-Typ lesen: die Antwort kann mit thinking-Blöcken beginnen (content[0] ist dann kein Text)
+      const rawText = msg.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map(b => b.text).join('')
       try {
         queryParams = extraheJson(rawText)
       } catch {
         queryParams = null
         letzterFehler = 'KI-Antwort konnte nicht als JSON verarbeitet werden'
         if (versuch === 0) {
-          messages.push({ role: 'assistant', content: rawText })
+          // Ganze Antwort (inkl. thinking-Blöcken) unverändert zurückgeben; ohne Text nichts anhängen
+          if (rawText) messages.push({ role: 'assistant', content: msg.content })
           messages.push({
             role: 'user',
             content: 'Deine letzte Antwort war kein gültiges, vollständiges JSON-Objekt. Antworte erneut mit GENAU EINEM validen JSON-Objekt im vorgegebenen Format, ohne Text davor/danach und ohne Markdown-Codeblock. Halte "zusammenfassung" und "empfehlung" kurz.',
@@ -373,7 +382,7 @@ export async function POST(req: NextRequest) {
       }
       letzterFehler = sqlError.message ?? String(sqlError)
       if (versuch === 0) {
-        messages.push({ role: 'assistant', content: rawText })
+        messages.push({ role: 'assistant', content: msg.content })
         messages.push({
           role: 'user',
           content: `Diese SQL-Abfrage hat folgenden Fehler ausgelöst: "${letzterFehler}". Bitte korrigiere die Abfrage und antworte erneut nur mit dem JSON-Objekt.`,

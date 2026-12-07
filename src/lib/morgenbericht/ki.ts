@@ -39,7 +39,7 @@ export async function fasseZusammen(client: any, tenantId: string, tenantName: s
   const check = limitCheck as R | null
   if (check && check.erlaubt === false) return { text: null, modell: null, grund: 'limit' }
 
-  const modell = process.env.MORGENBERICHT_MODEL || process.env.KI_ABFRAGE_MODEL || 'claude-sonnet-4-5-20250929'
+  const modell = process.env.MORGENBERICHT_MODEL || process.env.KI_ABFRAGE_MODEL || 'claude-sonnet-5-5'
   const datum = heute.toLocaleDateString('de-AT', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Vienna' })
   const wetterText = wetter ? [
     wetter.jetzt ? `Aktuell ${wetter.jetzt.t2m ?? '?'} °C, ${wetter.jetzt.rh2m ?? '?'} % rF, Wind ${wetter.jetzt.windKmh ?? '?'} km/h.` : '',
@@ -57,8 +57,11 @@ Regeln: Nenne zuerst, was heute als Erstes zu tun ist (Stufe hoch), dann das Wic
 
   try {
     const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: 20_000, maxRetries: kiWiederholungen(opts.deadline) })
-    const msg = await anthropic.messages.create({ model: modell, max_tokens: 400, system, messages: [{ role: 'user', content: user }] })
-    const text = (msg.content[0] as R)?.text?.trim() as string | undefined
+    // Sonnet 5.5 denkt standardmäßig mit: Thinking zählt gegen max_tokens (vorher 400 ohne Thinking), 'low' hält
+    // den Aufruf im 20-s-Zeitlimit. Text nach Block-Typ lesen – content[0] kann ein thinking-Block sein; bei
+    // einer Ablehnung (stop_reason 'refusal') gibt es keinen Text → grund 'fehler', Fallback-Text.
+    const msg = await anthropic.messages.create({ model: modell, max_tokens: 2000, output_config: { effort: 'low' }, system, messages: [{ role: 'user', content: user }] })
+    const text = msg.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map(b => b.text).join('').trim()
     await (client.rpc as any)('increment_ki_tokens', { p_tenant_id: tenantId, p_input_tokens: msg.usage.input_tokens, p_output_tokens: msg.usage.output_tokens })
     return text ? { text, modell, grund: 'ok' } : { text: null, modell: null, grund: 'fehler' }
   } catch {

@@ -112,7 +112,7 @@ Regeln und Grenzen jetzt zentral in `src/lib/morgenbericht/zeitplan.ts` (ohne `@
 
 3–5 Sätze aus den geprüften Befunden (System-Prompt verbietet Erfindungen). Zählt über
 `check_und_increment_ki_abfrage` als eine Abfrage; Tokens über `increment_ki_tokens`.
-Modell: `MORGENBERICHT_MODEL` → `KI_ABFRAGE_MODEL` → Sonnet 4.5. Ohne Schlüssel, ohne
+Modell: `MORGENBERICHT_MODEL` → `KI_ABFRAGE_MODEL` → Sonnet 5.5. Ohne Schlüssel, ohne
 KI-Modul oder bei erreichtem Limit: deterministischer Ein-Satz-Fallback. Aufruf mit Zeitlimit 20 s
 je Versuch (KAN-123); im Cron ohne Wiederholungen und nur mit genug Restzeit (siehe Zeitbudget), sonst
 Fallback; manuell wie bisher mit zwei Wiederholungen. Scheitert der Aufruf, bleibt `ki_modell` leer –
