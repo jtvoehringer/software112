@@ -27,7 +27,7 @@ export const dynamic = 'force-dynamic'
 type R = Record<string, any>
 
 // Gleiches Modell/Env-Var-Muster wie der Prozess-Assistent (assistent/chat/route.ts).
-const MODEL = process.env.ASSISTENT_MODEL || 'claude-sonnet-4-5-20250929'
+const MODEL = process.env.ASSISTENT_MODEL || 'claude-sonnet-5-5'
 
 const MAX_BYTES = 15 * 1024 * 1024
 const ERLAUBTE_TYPEN: Record<string, true> = {
@@ -132,27 +132,35 @@ export async function POST(req: NextRequest) {
       : { type: 'image', source: { type: 'base64', media_type: mimeType as 'image/jpeg' | 'image/png' | 'image/webp', data: base64 } }
 
     const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
-    const msg = await client.messages.create({
-      model: MODEL,
-      max_tokens: 1024,
-      system:
-        'Du liest österreichische Geschäftsbelege (Kassenbons, Eingangs-/Ausgangsrechnungen, ' +
-        'Tankbelege) für einen Weinbaubetrieb aus und extrahierst die Buchungsdaten für dessen ' +
-        'Einnahmen-Ausgaben-Rechnung (§ 4 Abs. 3 EStG). Verfügbare Buchungskategorien (id, name, typ):\n' +
-        JSON.stringify(kategorien) +
-        '\nAntworte ausschließlich über das Tool beleg_erfassen.',
-      tools: [BELEG_TOOL],
-      tool_choice: { type: 'tool', name: 'beleg_erfassen' },
-      messages: [{
-        role: 'user',
-        content: [
-          contentBlock,
-          { type: 'text', text: 'Bitte lies diesen Beleg aus und trage die Daten über das Tool ein.' },
-        ],
-      }],
-    })
+    // Claude Sonnet 5.5 lehnt ein erzwungenes tool_choice ('tool'/'any') mit 400 ab – daher
+    // 'auto': der Systemprompt verlangt das Tool, und fehlt der Aufruf, wird einmal wiederholt.
+    let toolUse: Anthropic.ToolUseBlock | undefined
+    for (let versuch = 0; versuch < 2 && !toolUse; versuch++) {
+      const msg = await client.messages.create({
+        model: MODEL,
+        // Thinking zählt gegen max_tokens (vorher 1024 ohne Thinking); 'low' reicht für die Extraktion
+        max_tokens: 4096,
+        output_config: { effort: 'low' },
+        system:
+          'Du liest österreichische Geschäftsbelege (Kassenbons, Eingangs-/Ausgangsrechnungen, ' +
+          'Tankbelege) für einen Weinbaubetrieb aus und extrahierst die Buchungsdaten für dessen ' +
+          'Einnahmen-Ausgaben-Rechnung (§ 4 Abs. 3 EStG). Verfügbare Buchungskategorien (id, name, typ):\n' +
+          JSON.stringify(kategorien) +
+          '\nAntworte ausschließlich über das Tool beleg_erfassen.',
+        tools: [BELEG_TOOL],
+        tool_choice: { type: 'auto', disable_parallel_tool_use: true },
+        messages: [{
+          role: 'user',
+          content: [
+            contentBlock,
+            { type: 'text', text: 'Bitte lies diesen Beleg aus und trage die Daten über das Tool ein.' },
+          ],
+        }],
+      })
 
-    const toolUse = msg.content.find((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use')
+      if (msg.stop_reason === 'refusal') throw new AktionsFehler('Die KI hat die Erkennung dieses Belegs abgelehnt')
+      toolUse = msg.content.find((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use')
+    }
     if (!toolUse) throw new AktionsFehler('Keine strukturierte Antwort von Claude erhalten')
     const input = toolUse.input as R
 

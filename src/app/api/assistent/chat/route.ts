@@ -37,9 +37,10 @@ type R = Record<string, any>
 
 // Claude Sonnet – für den Piloten per Env-Var überschreibbar, falls sich die
 // Modell-ID zwischenzeitlich ändert (analog zu ANTHROPIC_API_KEY in Vercel
-// Environment Variables eintragen). Default ist die zum Zeitpunkt der
-// Implementierung aktuelle Sonnet-4.5-Modell-ID.
-const MODEL = process.env.ASSISTENT_MODEL || 'claude-sonnet-4-5-20250929'
+// Environment Variables eintragen). Default: Claude Sonnet 5.5 (Sonnet 4.5 wurde am
+// 30.11.2026 abgeschaltet). Sonnet 5.5 denkt standardmäßig mit (adaptives Thinking) –
+// das zählt gegen max_tokens, die Tiefe steuert output_config.effort.
+const MODEL = process.env.ASSISTENT_MODEL || 'claude-sonnet-5-5'
 
 const MAX_NACHRICHT_LAENGE = 2000
 const MAX_VERLAUF_NACHRICHTEN = 40 // Sicherheitsgrenze gegen unbegrenzt wachsende Prompts
@@ -267,7 +268,9 @@ export async function POST(req: NextRequest) {
     for (let runde = 0; runde < MAX_TOOL_RUNDEN; runde++) {
       const msg = await client.messages.create({
         model: MODEL,
-        max_tokens: 1000,
+        // Thinking + Tool-Aufruf + Antwort teilen sich max_tokens (vorher 1000 ohne Thinking)
+        max_tokens: 4000,
+        output_config: { effort: 'medium' },
         system: systemPrompt(kontextText),
         tools: [MASSNAHME_TOOL, VERKAUF_TOOL, ERNTE_TOOL, ABFUELLEN_TOOL, VERSCHNEIDEN_TOOL, UMZIEHEN_TOOL, KELLERBEHANDLUNG_TOOL, KORREKTUR_TOOL],
         // Seit es mehrere Tools gibt: paralleles Tool-Use explizit deaktivieren, da die
