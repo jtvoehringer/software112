@@ -87,7 +87,7 @@ export async function ladeAssistentKontext(
       .eq('tenant_id', tenantId)
       .order('name').limit(500),
     (supabase.from('tenant_memberships') as any)
-      .select('user_id, role, profiles:user_id(full_name)')
+      .select('user_id, role')   // Namen kommen unten aus profiles – ohne Fremdschlüssel kein Embed möglich
       .eq('tenant_id', tenantId),
     (supabase.from('fuellungen') as any)
       .select('id, name, jahrgang, rebsorte, flaschengroesse_ml, bestand_flaschen, vk_preis_brutto')
@@ -131,6 +131,23 @@ export async function ladeAssistentKontext(
   ])
   if ((weingaertenRawErr ?? grundstueckeRawErr ?? psmRawErr ?? duengemittelRawErr ?? kontakteRawErr ?? firmenRawErr ?? mitgliederRawErr ?? fuellungenRawErr ?? weinausbauRawErr ?? einstellungenRawErr ?? jahrgaengeRawErr ?? behandlungstypenRawErr ?? korrekturenRawErr)) throw new AktionsFehler(`Daten konnten nicht geladen werden: ${(weingaertenRawErr ?? grundstueckeRawErr ?? psmRawErr ?? duengemittelRawErr ?? kontakteRawErr ?? firmenRawErr ?? mitgliederRawErr ?? fuellungenRawErr ?? weinausbauRawErr ?? einstellungenRawErr ?? jahrgaengeRawErr ?? behandlungstypenRawErr ?? korrekturenRawErr).message}`)
 
+  // Namen der Mitarbeiter: tenant_memberships.user_id hat keinen Fremdschlüssel auf profiles
+  // (profiles.id = auth.users.id), ein Embed „profiles:user_id(…)“ scheitert daher mit „Could not
+  // find a relationship“ und legte den ganzen Assistenten lahm – deshalb eigene Abfrage (wie crm/page.tsx).
+  const mitgliederIds = [...new Set(((mitgliederRaw ?? []) as R[]).map(m => m.user_id as string).filter(Boolean))]
+  const profilNamen: Record<string, string> = {}
+  if (mitgliederIds.length > 0) {
+    // alle-ausnahme: Benutzer des Betriebs, wenige
+    const { data: profileRaw, error: profileRawErr } = await supabase.from('profiles')
+      .select('id, full_name, display_name')
+      .in('id', mitgliederIds)
+    if (profileRawErr) throw new AktionsFehler(`Daten konnten nicht geladen werden: ${profileRawErr.message}`)
+    for (const p of (profileRaw ?? []) as R[]) {
+      const name = p.full_name || p.display_name
+      if (name && p.id) profilNamen[p.id] = name
+    }
+  }
+
   return {
     weingaerten: ((weingaertenRaw ?? []) as R[]).map(w => ({
       id: w.id, name: w.name, ried: w.ried ?? null, rebsorte: w.rebsorte ?? null,
@@ -152,7 +169,7 @@ export async function ladeAssistentKontext(
       id: f.id, name: f.name, ort: f.ort ?? null,
     })),
     mitarbeiter: ((mitgliederRaw ?? []) as R[]).map(m => ({
-      user_id: m.user_id, name: (m.profiles as R | null)?.full_name ?? '–', rolle: m.role,
+      user_id: m.user_id, name: profilNamen[m.user_id] ?? '–', rolle: m.role,
     })),
     fuellungen: ((fuellungenRaw ?? []) as R[]).map(f => ({
       id: f.id, name: f.name, jahrgang: f.jahrgang ?? null, rebsorte: f.rebsorte ?? null,
