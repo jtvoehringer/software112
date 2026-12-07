@@ -252,6 +252,7 @@ export type KontaktRow = {
   titel?: string | null
   titel_nachgestellt?: string | null
   /** KAN-491: 'm' = Herr, 'w' = Frau, null = nicht festgelegt; per Du; eigene Anrede bei per Du (lib/crm/anrede.ts) */
+  sprache?: string | null
   geschlecht?: string | null
   per_du?: boolean
   anrede?: string | null
