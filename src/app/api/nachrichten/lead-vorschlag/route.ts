@@ -10,7 +10,7 @@ import { alle } from '@/lib/supabase/alle'
 import { NextRequest, NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { getCurrentMembership } from '@/lib/auth/roles'
-import { SEGMENTE } from '@/lib/crm/types'
+import { SEGMENTE_KONTAKT } from '@/lib/crm/types'
 import { normalisiereLand } from '@/lib/katalog/laender'
 import { domainVon, FREEMAIL_DOMAINS, normEmail } from '@/lib/crm/absender'
 import { LEER, mailText, type LeadVorbelegung } from '@/lib/crm/leadEmail'
@@ -68,7 +68,7 @@ export async function POST(req: NextRequest) {
     let vorbelegung: LeadVorbelegung = fallback
     let kiModell: string | null = null
     if (process.env.ANTHROPIC_API_KEY && (text || vonName)) {
-      const segmente = SEGMENTE.map(s => `${s.value} (${s.label})`).join(', ')
+      const segmente = SEGMENTE_KONTAKT.map(s => `${s.value} (${s.label})`).join(', ')
       const prompt = `Du bekommst eine eingegangene E-Mail an einen österreichischen Weinbaubetrieb. Extrahiere die Absenderdaten (vor allem aus der Signatur) und fasse das Anliegen zusammen.
 Antworte NUR mit validem JSON ohne Kommentare oder Markdown-Blöcke:
 {
@@ -104,7 +104,7 @@ ${text || '(kein Text)'}`
           telefon: str(j.telefon), mobil: str(j.mobil), strasse: str(j.strasse), plz: str(j.plz), ort: str(j.ort),
           land: normalisiereLand(str(j.land)) ?? 'AT',   // KAN-187: Katalog statt slice(0, 2) ("Germany" wurde sonst GE = Georgien)
           website: str(j.website) ?? fallback.website,
-          segment: SEGMENTE.some(s => s.value === str(j.segment)) ? str(j.segment) : null,
+          segment: SEGMENTE_KONTAKT.some(s => s.value === str(j.segment)) ? str(j.segment) : null,
           anliegen: str(j.anliegen),
         }
         kiModell = modell
@@ -113,7 +113,7 @@ ${text || '(kein Text)'}`
         vorbelegung = fallback
       }
     }
-    if (!vorbelegung.segment) vorbelegung.segment = vorbelegung.firma ? 'firmenkunde' : 'privat'
+    if (!vorbelegung.segment) vorbelegung.segment = vorbelegung.firma ? 'sonstige' : 'privat'   // KAN-490: „Firmenkunde“ ist bei Kontakten nicht mehr wählbar
     if (!vorbelegung.land) vorbelegung.land = 'AT'
 
     // Firmen-Kandidaten: gleicher Name (ähnlich) - Domain-Treffer wären schon als „bekannt“ erkannt

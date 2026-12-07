@@ -72,7 +72,7 @@ describe('lib/crm/schnellAnlage', () => {
 
   test('Firma: Verkauf erzwingt Kunde, Zukauf Lieferant; ohne Kennzeichen abgelehnt; Standardwerte wie im CRM-Formular', () => {
     const v = schnellAnlagePruefen({ typ: 'firma', art: 'kunde', name: 'Gasthaus Post', ist_kunde: false })
-    assert.equal(v.felder.ist_kunde, 'true')
+    assert.equal(v.felder.ist_kunde, 'false')   // KAN-490: als Lead angelegt – „Kunde“ setzt erst der erste Verkauf; die Kundensuche findet Leads
     assert.equal(v.felder.ist_lieferant, 'false')
     assert.equal(v.felder.is_lead, 'true')
     assert.equal(v.felder.segment, 'handel')

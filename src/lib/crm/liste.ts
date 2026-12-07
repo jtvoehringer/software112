@@ -31,7 +31,7 @@ export function bereinigterText(roh: unknown): string | null {
 // fehlte eines (bis 02.10.2026: email_weitere, skonto_pct, skonto_tage,
 // betrieb_nr), setzte Speichern es auf leer bzw. den Standardwert zurück.
 // Geprüft in scripts/tests/crm-bearbeiten-datenverlust.test.mjs.
-export const KONTAKT_SPALTEN = 'id, accountnummer, vorname, nachname, segment, firma_id, email, email_weitere, email_pruefung, email_pruef_hinweis, email_geprueft_am, telefon, telefon_vorwahl, mobil, mobil_vorwahl, strasse, plz, ort, land, betrieb_nr, newsletter, newsletter_bestaetigt, stammkunde, aktiv, anonymisiert_am, notizen, erstellt_am, import_quelle, importiert_am, is_lead, sonderrabatt_pct, skonto_pct, skonto_tage, rabattgruppe_id, rabattgruppe:rabattgruppe_id(id, name, rabatt_pct), zahlungsziel_tage, position, quelle, titel, titel_nachgestellt'
+export const KONTAKT_SPALTEN = 'id, accountnummer, vorname, nachname, segment, firma_id, email, email_weitere, email_pruefung, email_pruef_hinweis, email_geprueft_am, telefon, telefon_vorwahl, mobil, mobil_vorwahl, strasse, plz, ort, land, betrieb_nr, newsletter, newsletter_bestaetigt, stammkunde, aktiv, anonymisiert_am, notizen, erstellt_am, import_quelle, importiert_am, is_lead, sonderrabatt_pct, skonto_pct, skonto_tage, rabattgruppe_id, rabattgruppe:rabattgruppe_id(id, name, rabatt_pct), zahlungsziel_tage, position, quelle, titel, titel_nachgestellt, geschlecht, per_du, anrede'
 
 /** Zeile aus KONTAKT_SPALTEN (+ firmen:firma_id(name…)) → KontaktRow-Felder */
 export function kontaktAusZeile(k: R) {
@@ -69,6 +69,11 @@ export function kontaktAusZeile(k: R) {
     is_lead:               !!k.is_lead,
     position:              (k.position as string | null) ?? null,
     quelle:                (k.quelle as string | null) ?? null,
+    titel:                 (k.titel as string | null) ?? null,
+    titel_nachgestellt:    (k.titel_nachgestellt as string | null) ?? null,
+    geschlecht:            (k.geschlecht as string | null) ?? null,   // KAN-491: Herr/Frau, per Du, eigene Anrede
+    per_du:                !!k.per_du,
+    anrede:                (k.anrede as string | null) ?? null,
     aktiv:                 (k.aktiv as boolean | null) ?? true,
     anonymisiert_am:       (k.anonymisiert_am as string | null) ?? null,   // KAN-425: Personendaten gelöscht
     import_quelle:         (k.import_quelle as string | null) ?? null,   // KAN-426: Bezeichnung des Imports
@@ -98,6 +103,8 @@ export type ListenFilter = {
   imp: string
   /** KAN-424: nur Kontakte mit auffälliger E-Mail-Adresse (?emailpruefen=1) */
   emailPruefen: boolean
+  /** KAN-491: nur Kontakte, deren Anrede nicht feststeht (?anrede=fehlt) */
+  anredeFehlt: boolean
   n: number                // Anzahl Zeilen (Schritte à LISTE_SCHRITT)
 }
 
@@ -118,6 +125,7 @@ export function filterAusParams(sp: Record<string, string | string[] | undefined
     quelle: art === 'kontakt' ? s('quelle').trim().slice(0, QUELLE_MAX) : '',
     imp: importFilterAus(s('import')),
     emailPruefen: art === 'kontakt' && s('emailpruefen') === '1',
+    anredeFehlt: art === 'kontakt' && s('anrede') === 'fehlt',
     n,
   }
 }
@@ -135,6 +143,7 @@ export function paramsAusFilter(f: Partial<ListenFilter>): string {
   if (f.quelle) p.set('quelle', f.quelle)
   if (f.imp) p.set('import', f.imp)
   if (f.emailPruefen) p.set('emailpruefen', '1')
+  if (f.anredeFehlt) p.set('anrede', 'fehlt')
   if (f.n && f.n > LISTE_SCHRITT) p.set('n', String(f.n))
   const s = p.toString()
   return s ? `?${s}` : ''
@@ -187,6 +196,20 @@ export async function ladeZaehler(client: any, tenantId: string | null, art: 'ko
   return z
 }
 
+/** Liste der Kontakte ohne Anrede (KAN-491) – Ziel des Hinweises im Morgenbericht */
+export const ANREDE_FEHLT_PFAD = '/crm/kontakte?anrede=fehlt'
+
+/**
+ * KAN-491: Kontakte, deren Anrede nicht feststeht – dieselbe Regel wie anredeVon() === null (lib/crm/anrede.ts):
+ * ohne Geschlecht, außer es gibt bei „per Du“ eine eigene Anrede; oder „per Du“ ohne Anrede und ohne Vornamen.
+ * Kontakte mit gelöschten Personendaten zählen nicht. Für Liste und Morgenbericht dieselbe Abfrage.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function anredeFehltFilter(q: any): any {
+  return q.is('anonymisiert_am', null)
+    .or('and(geschlecht.is.null,or(per_du.eq.false,anrede.is.null)),and(per_du.eq.true,anrede.is.null,vorname.is.null)')
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function ladeKontakteSeite(client: any, tenantId: string | null, f: ListenFilter): Promise<{ rows: R[]; gesamt: number }> {
   if (!tenantId) return { rows: [], gesamt: 0 }
@@ -199,6 +222,7 @@ export async function ladeKontakteSeite(client: any, tenantId: string | null, f:
   else if (f.quelle) q = q.eq('quelle', f.quelle)
   if (f.imp) q = q.eq('import_quelle', f.imp)
   if (f.emailPruefen) q = q.in('email_pruefung', ['schreibweise', 'domain', 'ruecklaeufer'])   // EMAIL_AUFFAELLIG
+  if (f.anredeFehlt) q = anredeFehltFilter(q)
   if (f.buchstabe !== 'Alle') q = q.ilike(f.sort === 'vorname' ? 'vorname' : 'nachname', `${f.buchstabe}%`)
   if (f.lead === 'lead') q = q.eq('is_lead', true)
   if (f.lead === 'kunde') q = q.eq('is_lead', false)

@@ -17,6 +17,7 @@ import {
 import type { FirmaRow, KontaktRow, AktivitaetRow, PipelineEintragRow, VerkaufRow } from '@/lib/crm/types'
 import { verkaufSumme } from '@/lib/crm/types'
 import { FirmaForm } from '../FirmenClient'
+import FirmaKontakteZuordnen from './FirmaKontakteZuordnen'
 import {
   Receipt, Trash2, Pencil, Mail, Phone, Smartphone, Globe, MapPin, Reply, Check, X,
   ClipboardCheck, Handshake, Wine, Building2, Car, FileText, ShoppingCart,
@@ -655,9 +656,11 @@ export default function FirmaDetailClient({
       {/* Tab: Kontakte */}
       {tab === 'kontakte' && (
         <div className="space-y-2">
+          {/* KAN-490: Kontakte auch von der Firma aus zuordnen bzw. anlegen */}
+          {writeOk && <FirmaKontakteZuordnen firmaId={firma.id} firmaName={firma.name} />}
           {kontakte.length === 0 ? (
             <div className="card p-6 text-center text-s112-muted text-sm">
-              Keine Kontakte zu dieser Firma.
+              Keine Kontakte zu dieser Firma.{writeOk ? ' Über „Kontakt zuordnen“ oder „Neuer Kontakt“ kannst du einen hinzufügen.' : ''}
             </div>
           ) : kontakte.map(k => {
             const kName = [k.vorname, k.nachname].filter(Boolean).join(' ')

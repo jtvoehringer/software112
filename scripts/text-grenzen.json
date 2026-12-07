@@ -144,6 +144,16 @@
       ]
     },
     {
+      "spalte": "kontakte.anrede",
+      "max": 80,
+      "felder": [
+        {
+          "datei": "src/app/(dashboard)/crm/kontakte/KontakteClient.tsx",
+          "feld": "name=\"anrede\""
+        }
+      ]
+    },
+    {
       "spalte": "kontakte.quelle",
       "max": 80,
       "felder": [

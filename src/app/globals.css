@@ -165,12 +165,25 @@
   --font-plex-mono: 'IBM Plex Mono';
 }
 
+/* Länderflaggen (KAN-490): Windows stellt Flaggen-Emojis als zwei Buchstaben dar („AT“). Die Schrift enthält nur die
+   Flaggen (unicode-range) und liegt selbst gehostet unter /fonts – Lizenz daneben. Elemente mit der Klasse .flaggen zeigen damit auf jedem System dieselbe Flagge; alle anderen Zeichen kommen weiter aus der normalen Schrift. */
+@font-face {
+  font-family: 'Twemoji Country Flags';
+  unicode-range: U+1F1E6-1F1FF, U+1F3F4, U+E0062-E0063, U+E0065, U+E0067, U+E006C, U+E006E, U+E0073-E0074, U+E0077, U+E007F;
+  src: url('/fonts/TwemojiCountryFlags.woff2') format('woff2');
+  font-display: swap;
+}
+
 @layer base {
   body {
     background-color: var(--s112-bg);
     color: #22252B;
     font-family: var(--font-plex-sans), system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
+  }
+
+  .flaggen, .flaggen option {
+    font-family: 'Twemoji Country Flags', var(--font-plex-sans), system-ui, sans-serif;
   }
 
   h1, h2, h3, h4, h5, h6 {

@@ -67,7 +67,7 @@ const alsObjekt = (kopf, z) => Object.fromEntries(kopf.map((k, i) => [k, z[i]]))
 // geändert ist nur die Einheit im Kopf („Sonderrabatt %“ → „Sonderrabatt (%)“ usw.).
 // Kontakte: „Position“ und „Quelle“ (02.10.2026) hinten angehängt, die übrigen Spalten bleiben, wo sie waren.
 const KOPF_ALT = {
-  kontakte: ['Accountnummer', 'Vorname', 'Nachname', 'Segment', 'E-Mail', 'Weitere E-Mails', 'Tel.-Vorwahl', 'Telefon', 'Mobil-Vorwahl', 'Mobil', 'Straße', 'PLZ', 'Ort', 'Land', 'Stammkunde', 'Lead', 'Sonderrabatt %', 'Notizen', 'Angelegt am', 'Position', 'Quelle'],
+  kontakte: ['Accountnummer', 'Vorname', 'Nachname', 'Segment', 'E-Mail', 'Weitere E-Mails', 'Tel.-Vorwahl', 'Telefon', 'Mobil-Vorwahl', 'Mobil', 'Straße', 'PLZ', 'Ort', 'Land', 'Stammkunde', 'Lead', 'Sonderrabatt %', 'Notizen', 'Angelegt am', 'Position', 'Quelle', 'Herr/Frau', 'per Du', 'Anrede'],   // KAN-491: hinten angehängt
   firmen: ['Accountnummer', 'Firmenname', 'Segment', 'E-Mail', 'Weitere E-Mails', 'Tel.-Vorwahl', 'Telefon', 'Straße', 'PLZ', 'Ort', 'Land', 'UID-Nummer', 'Zahlungsziel (Tage)', 'Lead', 'Sonderrabatt %', 'Notizen'],
   lager: ['Name', 'Jahrgang', 'Rebsorte', 'Kürzel', 'Flaschengröße', 'Bestand (Fl.)', 'VK-Preis (€)', 'Lagerwert (€)'],
   verkauf: ['Datum', 'Rechnungsnummer', 'Accountnummer', 'DebitorNr.', 'Kunde', 'Artikel', 'Menge', 'Einheit', 'Preis (€)', 'Rabatt %', 'Sonderrabatt %', 'USt %', 'Zeilenbetrag (€)', 'Bezahlt', 'Storniert'],

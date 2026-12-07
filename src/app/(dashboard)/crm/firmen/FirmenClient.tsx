@@ -9,11 +9,12 @@ import CsvExportKnopf from '@/components/CsvExportKnopf'
 import ImportFilter from '@/components/crm/ImportFilter'
 import type { ImportZaehler } from '@/lib/crm/importBezeichnung'
 import LandOptionen from '@/components/crm/LandOptionen'
+import TelefonEingabe from '@/components/crm/TelefonEingabe'
 import { createFirma, updateFirma, deleteFirma, setzeFirmaAktiv, pruefeFirmaDublette } from '../actions'
 import { loeschenOderDeaktivieren } from '@/lib/stammdaten/loeschDialog'
 import { rueckfrage } from '@/lib/ui/rueckfrage'
 import FehlerMeldung from '@/components/ui/FehlerMeldung'
-import { SEGMENTE, DIAL_CODES, segmentLabel, segmentFarbe } from '@/lib/crm/types'
+import { SEGMENTE, segmentAuswahl, segmentLabel, segmentFarbe } from '@/lib/crm/types'
 import type { FirmaRow } from '@/lib/crm/types'
 import { AlertTriangle, Pencil, Trash2 } from 'lucide-react'
 
@@ -54,7 +55,8 @@ export function FirmaForm({
   const [segmentVal, setSegmentVal] = useState(initial?.segment ?? defaultSegment ?? 'handel')
   const [isLead, setIsLead]           = useState(initial?.is_lead ?? true)
   const [landVal, setLandVal]           = useState(initial?.land ?? 'AT')
-  const [istKunde, setIstKunde]         = useState(initial?.ist_kunde ?? defaultIstKunde ?? true)
+  // KAN-490: ein Lead ist noch kein Kunde – neue Firmen starten als Lead, also ohne „Kunde“
+  const [istKunde, setIstKunde]         = useState((initial ? initial.ist_kunde ?? true : defaultIstKunde ?? false) && !(initial?.is_lead ?? true))
   const [istLieferant, setIstLieferant] = useState(initial?.ist_lieferant ?? defaultIstLieferant ?? false)
   const [saveError, setSaveError]   = useState<string | null>(null)
   const [dubletteWarnung, setDubletteWarnung] = useState<string | null>(null)
@@ -139,11 +141,11 @@ export function FirmaForm({
         </div>
         {/* Kunde / Lieferant - Migration 167 */}
         <div className="sm:col-span-2 flex items-center gap-5 bg-white border border-s112-border rounded-xl px-4 py-2.5">
-          <input type="hidden" name="ist_kunde" value={String(istKunde)} />
+          <input type="hidden" name="ist_kunde" value={String(istKunde && !isLead)} />
           <input type="hidden" name="ist_lieferant" value={String(istLieferant)} />
           <label className="flex items-center gap-2 cursor-pointer select-none text-sm">
-            <input type="checkbox" checked={istKunde} onChange={e => setIstKunde(e.target.checked)}
-              className="accent-s112-teal w-4 h-4" />
+            <input type="checkbox" checked={istKunde && !isLead} disabled={isLead} onChange={e => setIstKunde(e.target.checked)}
+              className="accent-s112-teal w-4 h-4 disabled:opacity-50" />
             Kunde
           </label>
           <label className="flex items-center gap-2 cursor-pointer select-none text-sm">
@@ -151,7 +153,7 @@ export function FirmaForm({
               className="accent-s112-teal w-4 h-4" />
             Lieferant
           </label>
-          <p className="text-[11px] text-s112-tertiary ml-auto">Eine Firma kann Kunde, Lieferant oder beides sein.</p>
+          <p className="text-[11px] text-s112-tertiary ml-auto">{isLead ? 'Ein Lead wird mit dem ersten Verkauf Kunde.' : 'Eine Firma kann Kunde, Lieferant oder beides sein.'}</p>
         </div>
         {/* Lead / Kunde Toggle */}
         <div className="sm:col-span-2 flex items-center justify-between bg-white border border-s112-border rounded-xl px-4 py-2.5">
@@ -165,7 +167,7 @@ export function FirmaForm({
           </div>
           <label className="flex items-center gap-2.5 cursor-pointer select-none">
             <input type="hidden" name="is_lead" value={String(isLead)} />
-            <button type="button" role="switch" aria-checked={!isLead} aria-label="Kunde (aus) oder Lead" onClick={() => setIsLead(v => !v)}
+            <button type="button" role="switch" aria-checked={!isLead} aria-label="Kunde (aus) oder Lead" onClick={() => { const lead = !isLead; setIsLead(lead); if (!lead && !istLieferant) setIstKunde(true) }}
               className={`w-10 h-5 rounded-full transition-colors flex items-center px-0.5 ${isLead ? 'bg-s112-grey' : 'bg-s112-teal'}`}>
               <span className={`block w-4 h-4 rounded-full bg-white shadow-sm transition-transform ${isLead ? 'translate-x-0' : 'translate-x-5'}`} />
             </button>
@@ -177,7 +179,7 @@ export function FirmaForm({
         <div>
           <label className="block text-xs font-medium text-s112-text-2 mb-1">Segment *</label>
           <select aria-label="Segment" name="segment" value={segmentVal} onChange={e => setSegmentVal(e.target.value)} required className={inputCls()}>
-            {SEGMENTE.filter(s => s.value !== 'privat').map(s =>
+            {segmentAuswahl('firma', initial?.segment).map(s =>
               <option key={s.value} value={s.value}>{s.label}</option>
             )}
           </select>
@@ -218,37 +220,11 @@ export function FirmaForm({
         </div>
         <div>
           <label className="block text-xs font-medium text-s112-text-2 mb-1">Telefon</label>
-          <div className="flex gap-1.5">
-            <select
-              name="telefon_vorwahl"
-              defaultValue={initial?.telefon_vorwahl ?? '+43'}
-              onChange={e => {
-                const d = DIAL_CODES.find(x => x.code === e.target.value)
-                if (d) setLandVal(d.iso)
-              }}
-              className="border border-s112-border rounded-lg px-2 py-1.5 text-sm focus:outline-hidden focus:ring-2 focus:ring-s112-teal/40 w-24 shrink-0"
-            >
-              {DIAL_CODES.map(d => (
-                <option key={d.code} value={d.code}>{d.flag} {d.code}</option>
-              ))}
-            </select>
-            <input name="telefon" defaultValue={v('telefon')} className={inputCls()} />
-          </div>
+          <TelefonEingabe name="telefon" vorwahl={initial?.telefon_vorwahl} nummer={initial?.telefon} onLand={setLandVal} inputKlasse={inputCls()} />
         </div>
         <div>
           <label className="block text-xs font-medium text-s112-text-2 mb-1">Mobil</label>
-          <div className="flex gap-1.5">
-            <select
-              name="mobil_vorwahl"
-              defaultValue={initial?.mobil_vorwahl ?? '+43'}
-              className="border border-s112-border rounded-lg px-2 py-1.5 text-sm focus:outline-hidden focus:ring-2 focus:ring-s112-teal/40 w-24 shrink-0"
-            >
-              {DIAL_CODES.map(d => (
-                <option key={d.code} value={d.code}>{d.flag} {d.code}</option>
-              ))}
-            </select>
-            <input name="mobil" defaultValue={v('mobil' as keyof FirmaRow)} className={inputCls()} />
-          </div>
+          <TelefonEingabe name="mobil" vorwahl={initial?.mobil_vorwahl} nummer={initial?.mobil} inputKlasse={inputCls()} />
         </div>
         <div>
           <label className="block text-xs font-medium text-s112-text-2 mb-1">E-Mail <span className="text-s112-muted font-normal">(Standard: Newsletter, Rechnung)</span></label>

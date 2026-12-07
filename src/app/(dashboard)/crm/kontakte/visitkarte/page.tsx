@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { Camera, X } from 'lucide-react'
 import { createLeadFromVisitkarte } from '../../actions'
 import { fehlerText } from '@/lib/fehler'
+import { SEGMENTE_GEMEINSAM, SEGMENTE_KONTAKT } from '@/lib/crm/types'
 
 type Kontakt = {
   vorname: string|null; nachname: string|null; firma: string|null
@@ -23,6 +24,8 @@ export default function VisitkartenScannerPage() {
   const [foto, setFoto]   = useState<string | null>(null)
   const [kontakt, setKontakt] = useState<Kontakt | null>(null)
   const [fehler, setFehler]   = useState<string | null>(null)
+  // KAN-490: ein Segment für Kontakt und Firma; mit Firma muss es gewählt werden, ohne Firma ist „Privat“ vorbelegt
+  const [segment, setSegment] = useState('')
 
   const kameraStarten = async () => {
     setVideoReady(false)
@@ -110,6 +113,7 @@ export default function VisitkartenScannerPage() {
       const data = await res.json()
       if (data.fehler) { setFehler(data.fehler); setPhase('start'); return }
       setKontakt(data.kontakt)
+      setSegment(data.kontakt?.firma ? '' : 'privat')
       setPhase('bestaetigen')
     } catch (e) {
       setFehler(fehlerText(e)); setPhase('start')
@@ -122,7 +126,7 @@ export default function VisitkartenScannerPage() {
     // Anlage läuft über eine Server Action (createLeadFromVisitkarte), damit der
     // korrekt aktive Betrieb (Betrieb-Wechsler-Cookie via getCurrentMembership())
     // verwendet wird - im Browser ist dieser Cookie nicht auslesbar.
-    const { kontaktId, error } = await createLeadFromVisitkarte(kontakt)
+    const { kontaktId, error } = await createLeadFromVisitkarte(kontakt, segment)
     if (kontaktId) router.push(`/crm/kontakte/${kontaktId}`)
     else { setFehler(error || 'Kontakt konnte nicht gespeichert werden'); setPhase('bestaetigen') }
   }
@@ -208,9 +212,19 @@ export default function VisitkartenScannerPage() {
             {f(kontakt.mobil, 'Mobil')}
             {f([kontakt.strasse, kontakt.plz, kontakt.ort].filter(Boolean).join(', '), 'Adresse')}
           </div>
+          <div>
+            <label htmlFor="visitkarte-segment" className="block text-xs font-medium text-s112-text-2 mb-1">
+              Segment * {kontakt.firma && <span className="text-s112-muted font-normal">(gilt für den Kontakt und die Firma)</span>}
+            </label>
+            <select id="visitkarte-segment" required value={segment} onChange={e => setSegment(e.target.value)}
+              className="w-full border border-s112-border rounded-lg px-3 py-2 text-base sm:text-sm focus:outline-hidden focus:ring-2 focus:ring-s112-teal/40">
+              {kontakt.firma && <option value="">– bitte wählen –</option>}
+              {(kontakt.firma ? SEGMENTE_GEMEINSAM : SEGMENTE_KONTAKT).map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+            </select>
+          </div>
           <div className="flex gap-3">
-            <button onClick={speichern}
-              className="flex-1 bg-s112-teal text-s112-yellow py-3 rounded-xl font-semibold hover:bg-s112-teal/90">
+            <button onClick={speichern} disabled={!segment}
+              className="flex-1 bg-s112-teal text-s112-yellow py-3 rounded-xl font-semibold hover:bg-s112-teal/90 disabled:opacity-50 disabled:cursor-not-allowed">
               Als Lead speichern
             </button>
             <button onClick={() => { setFoto(null); setKontakt(null); setPhase('start') }}

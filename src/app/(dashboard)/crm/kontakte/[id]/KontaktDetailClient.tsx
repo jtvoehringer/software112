@@ -15,7 +15,7 @@ import { PERSONENDATEN_HINWEIS, istAnonymisiert, personendatenErfolgText } from 
 import { zeigeErfolg } from '@/lib/ui/erfolg'
 import { emailAuffaellig, emailBestaetigbar, emailPruefText } from '@/lib/crm/emailPruefung'
 import {
-  SEGMENTE, AKTIVITAET_ARTEN, PIPELINE_STUFEN,
+  SEGMENTE_FIRMA, AKTIVITAET_ARTEN, PIPELINE_STUFEN,
   segmentLabel, segmentFarbe, fmtUhrzeit,
 } from '@/lib/crm/types'
 import type { KontaktRow, AktivitaetRow, PipelineEintragRow, VerkaufRow } from '@/lib/crm/types'
@@ -1067,7 +1067,7 @@ export default function KontaktDetailClient({
                 <label className="block text-xs font-medium text-s112-text-2 mb-1">Segment</label>
                 <select aria-label="Segment" value={umwSegment} onChange={e => setUmwSegment(e.target.value)}
                   className="w-full border border-s112-border rounded-lg px-3 py-1.5 text-sm focus:outline-hidden focus:ring-2 focus:ring-s112-teal/40">
-                  {SEGMENTE.map(sg => <option key={sg.value} value={sg.value}>{sg.label}</option>)}
+                  {SEGMENTE_FIRMA.map(sg => <option key={sg.value} value={sg.value}>{sg.label}</option>)}
                 </select>
               </div>
               {umwFehler && (

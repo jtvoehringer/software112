@@ -702,7 +702,8 @@ export async function createVerkauf(formData: FormData): Promise<{ id: string } 
   }
   if (firmaId) {
     { const { error: e } = await (supabase.from('firmen') as any)
-      .update({ is_lead: false })   // aenderung-ohne-pruefung: Lead-Status nur, solange noch Lead (is_lead = true) – sonst 0 Zeilen
+      // KAN-490: mit dem ersten Verkauf wird der Lead Kunde – auch das Kennzeichen „Kunde“ (ein Lead trägt es nicht)
+      .update({ is_lead: false, ist_kunde: true })   // aenderung-ohne-pruefung: Lead-Status nur, solange noch Lead (is_lead = true) – sonst 0 Zeilen
       .eq('id', firmaId)
       .eq('tenant_id', tenantId)
       .eq('is_lead', true)

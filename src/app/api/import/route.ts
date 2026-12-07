@@ -5,6 +5,7 @@ import { importBezeichnungAus, importBezeichnungFehler, istCrmImportTyp } from '
 import { pruefeZeile, segmentAus, type ZeilenPruefung } from '@/lib/crm/importPruefung'
 import { getKgBezeichnung } from '@/lib/wein/katastralgemeinden'
 import { zerlegeTelefon } from '@/lib/crm/telefon'
+import { geschlechtAusVorname } from '@/lib/crm/anrede'
 import { pruefeEmailFelder } from '@/lib/crm/email'
 import { dezimal } from '@/lib/format'
 import { normalisiereLand } from '@/lib/katalog/laender'
@@ -374,6 +375,7 @@ export async function POST(req: NextRequest) {
             tenant_id: tenantId,
             accountnummer: await generateAccountnummer(supabase, tenantId),
             vorname:   vorname ?? null,
+            geschlecht: geschlechtAusVorname(vorname),   // KAN-491: nur bei eindeutigem Vornamen, sonst offen (Liste „Anrede fehlt“)
             nachname,
             firma_id:  firmaId,
             email,
@@ -441,6 +443,7 @@ export async function POST(req: NextRequest) {
             notizen:            mitHerkunft([mapVal(row, mapping.notizen), emF.fehler ? `Import: E-Mail-Feld unbrauchbar: „${emailRoh}“` : null].filter(Boolean).join('\n') || null),
             ...herkunftFelder,
             aktiv: true, is_lead: leadImport,
+            ...(leadImport ? { ist_kunde: false } : {}),   // KAN-490: ein Lead ist noch kein Kunde
           })
           if (error) { details.push(`Zeile ${i+zeilenBasis}: ${error.message}`); continue }
 

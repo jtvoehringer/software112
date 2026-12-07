@@ -8,7 +8,7 @@
 
 import { useMemo, useState } from 'react'
 import { useDialog } from '@/components/ui/useDialog'
-import { SEGMENTE } from '@/lib/crm/types'
+import { SEGMENTE, SEGMENTE_FIRMA, SEGMENTE_KONTAKT } from '@/lib/crm/types'
 import { hatFehlendeAngaben, zusammenfassung, type ZeilenPruefung } from '@/lib/crm/importPruefung'
 
 const ANZEIGE_MAX = 200
@@ -42,6 +42,7 @@ export default function ImportPruefDialog({ typ, zeilen, onAbbrechen, onImportie
     })
   }
 
+  const waehlbar: readonly { value: string; label: string }[] = typ === 'kontakte' ? SEGMENTE_KONTAKT : SEGMENTE_FIRMA
   const was = typ === 'kontakte' ? (summe.neu === 1 ? 'Kontakt' : 'Kontakte') : (summe.neu === 1 ? 'Firma' : 'Firmen')
 
   return (
@@ -67,7 +68,7 @@ export default function ImportPruefDialog({ typ, zeilen, onAbbrechen, onImportie
               <select id="import-segment-alle" value={fuerAlle} onChange={e => setFuerAlle(e.target.value)}
                 className="border border-s112-border rounded-lg px-2 py-1 text-sm">
                 <option value="">– wählen –</option>
-                {SEGMENTE.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+                {waehlbar.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
               </select>
               <button type="button" onClick={fuerAlleSetzen} disabled={!fuerAlle}
                 className="px-3 py-1 rounded-lg border border-s112-border hover:bg-s112-bg disabled:opacity-40">
@@ -103,7 +104,8 @@ export default function ImportPruefDialog({ typ, zeilen, onAbbrechen, onImportie
                       {z.status === 'neu' ? (
                         <select aria-label={`Segment Zeile ${z.zeile}`} value={segmentVon(z)} onChange={e => setzeSegment(z.index, e.target.value)}
                           className={`border rounded-lg px-2 py-1 text-sm ${segmente.has(z.index) || z.segment.status === 'ok' ? 'border-s112-border' : 'border-s112-warn'}`}>
-                          {SEGMENTE.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+                          {/* KAN-490: je Art nur die wählbaren Segmente; ein Wert aus der Datei, der nicht mehr wählbar ist, bleibt stehen */}
+                          {SEGMENTE.filter(s => waehlbar.some(w => w.value === s.value) || s.value === segmentVon(z)).map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
                         </select>
                       ) : '–'}
                     </td>
