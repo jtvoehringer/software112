@@ -35,7 +35,11 @@ describe('KAN-450: Steuersatz aus der Umgebung', () => {
 describe('KAN-450: Checkout-Optionen und Nachziehen', () => {
   test('UID-Abfrage, Rechnungsadresse, Kundendaten aus dem Checkout – kein Stripe Tax daneben', () => {
     const o = checkoutSteuerOptionen()
-    assert.deepEqual(o, { tax_id_collection: { enabled: true }, customer_update: { name: 'auto', address: 'auto' }, billing_address_collection: 'required' })
+    assert.deepEqual(o, {
+      tax_id_collection: { enabled: true }, customer_update: { name: 'auto', address: 'auto' }, billing_address_collection: 'required',
+      // Regression Testkauf 10.12.2026: Managed Payments (Kontostandard) lehnt default_tax_rates ab – je Checkout aus
+      managed_payments: { enabled: false },
+    })
     assert.ok(!('automatic_tax' in o), 'fester Steuersatz und Stripe Tax schließen sich aus')
   })
   test('bestehendes Abo: Steuersatz nur setzen, wenn er fehlt', () => {

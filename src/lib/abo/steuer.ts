@@ -31,13 +31,20 @@ export function stripeSteuersatzId(env: Record<string, string | undefined> = pro
  * Optionen des Stripe-Checkouts neben Preis und Abo-Daten: UID des Kunden abfragen (steht dann auf jeder Rechnung),
  * Rechnungsadresse verlangen und Name bzw. Adresse aus dem Checkout am Stripe-Kunden speichern (verlangt Stripe für
  * die UID-Abfrage bei einem bestehenden Kunden).
+ * Dazu Managed Payments aus (Befund Testkauf 10.12.2026): Im Live-Konto ist es standardmäßig an, Stripe wäre dann
+ * Verkäufer (merchant of record) und lehnt default_tax_rates, tax_id_collection und customer_update ab. Wir verkaufen
+ * selbst und rechnen 20 % USt (KAN-450) – deshalb je Checkout ausdrücklich aus, unabhängig von der Kontoeinstellung.
  */
 export function checkoutSteuerOptionen(): {
   tax_id_collection: { enabled: true }
   customer_update: { name: 'auto'; address: 'auto' }
   billing_address_collection: 'required'
+  managed_payments: { enabled: false }
 } {
-  return { tax_id_collection: { enabled: true }, customer_update: { name: 'auto', address: 'auto' }, billing_address_collection: 'required' }
+  return {
+    tax_id_collection: { enabled: true }, customer_update: { name: 'auto', address: 'auto' }, billing_address_collection: 'required',
+    managed_payments: { enabled: false },
+  }
 }
 
 /** Was vom Stripe-Abo gebraucht wird, um den Steuersatz zu prüfen */
