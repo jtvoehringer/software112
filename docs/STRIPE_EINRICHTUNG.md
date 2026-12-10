@@ -1,22 +1,32 @@
-# Stripe-Einrichtung – offene Checkliste (Stand 11.11.2026)
+# Stripe-Einrichtung – Checkliste (Stand 10.12.2026)
 
-**Status: Produktion läuft gegen die Stripe-Sandbox, Live-Konto noch offen.** Der Code für das Paketmodell
-Basis / Standard / Premium ist fertig und deployt (Definition in `src/lib/pakete.ts`). In der Sandbox
-„IC&P Consultants eU Sandbox“ gibt es die drei Produkte (199/299/399 EUR monatlich, ohne Testzeitraum); ihre
-Preis-IDs stehen seit 11.11.2026 als `NEXT_PUBLIC_STRIPE_PRICE_BASIS/_STANDARD/_PREMIUM` in Vercel (Production),
-`/signup` zeigt alle drei Pakete. Die Umstellung auf das Live-Konto (Abschnitt 7) erfolgt
-**spätestens vor dem ersten zahlenden Kunden.** Bis dahin:
+**Status: Produktion läuft seit 10.12.2026 gegen das Stripe-Live-Konto** der Hohenstein Partner OG
+(rechtlicher Name laut Firmenbuch derzeit Hohenstein Consulting OG; Konto `acct_1Ul1cvRs4r38znPc`, Entscheidung
+Jörgen 09.12.2026, KAN-11). Der Code für das Paketmodell Basis / Standard / Premium ist unverändert (`src/lib/pakete.ts`).
 
-- Wer sich registriert, bekommt ein Test-Abo ohne echte Zahlung und wird trotzdem freigeschaltet.
-- Pakete ohne Preis-ID werden nicht angeboten (kein Fehler) – fehlt eine der drei Variablen, fehlt die Paketkarte.
-- **Umsatzsteuer (KAN-450, Schritt 2c):** Ohne die Variable `STRIPE_TAX_RATE_UST` brechen Checkout, Paketwechsel und
-  die Buchung des Premium-Supports mit einer Meldung ab – es wird nie ohne Umsatzsteuer abgerechnet.
-- `STRIPE_PRICE_PREMIUM_SUPPORT` (Schritt 2b) ist in Vercel noch nicht angelegt – der Knopf „Premium-Support buchen“
-  bleibt ausgeblendet.
+Im Live-Konto angelegt (netto, Steuerverhalten exklusiv, ohne Testzeitraum):
+
+| Produkt | Preis | Vercel-Variable (Production) |
+|---|---|---|
+| software:112 Basis | 199,00 EUR/Monat | `NEXT_PUBLIC_STRIPE_PRICE_BASIS` |
+| software:112 Standard | 299,00 EUR/Monat | `NEXT_PUBLIC_STRIPE_PRICE_STANDARD` |
+| software:112 Premium | 399,00 EUR/Monat | `NEXT_PUBLIC_STRIPE_PRICE_PREMIUM` |
+| software:112 Premium-Support | 79,00 EUR/Monat | `STRIPE_PRICE_PREMIUM_SUPPORT` |
+
+Dazu: Steuersatz „USt“ 20 % exklusiv (`STRIPE_TAX_RATE_UST`), Gutschein `early-mover` (Abschnitt 8), Webhook
+`https://software112.icp-consultants.at/api/stripe/webhook` mit den fünf Ereignissen aus Abschnitt 3
+(`STRIPE_WEBHOOK_SECRET`), eingeschränkter Live-Schlüssel `rk_live_…` („voller Zugriff außer sensible Vorgänge“) als
+`STRIPE_SECRET_KEY`. Die Preis-Variablen tragen den Kommentar „Stripe live (Hohenstein)“.
+
+Noch offen bzw. beim Domain-Umzug (KAN-221) nachziehen:
+
+- Webhook-Adresse auf `https://software112.at/api/stripe/webhook` ändern (Signing Secret bleibt gleich).
+- Im Dashboard prüfen: SEPA-Lastschrift (Vertrag v3 Pkt. 3.2), UID auf Rechnungen, Revenue Recovery „unbezahlt
+  markieren“ (Abschnitt 3a), Kundenportal, Kunden-E-Mails.
+- Die Sandbox „IC&P Consultants eU Sandbox“ wird nicht mehr verwendet; Preview-Deployments haben keine Stripe-Variablen.
 - Bestehende Mandanten (Sandbox, Gebeshuber, …) laufen ohne Stripe weiter:
   `max_benutzer` = NULL (unbegrenzt), Module bleiben wie manuell geschaltet.
-- Der Webhook empfängt noch die alten Preis-IDs (`…_PROFESSIONAL` usw.) und bildet
-  sie auf Standard/Premium ab.
+- Der Webhook bildet alte Preis-IDs (`…_PROFESSIONAL` usw.) weiter auf Standard/Premium ab (Abschnitt 6).
 
 ## Checkliste (in dieser Reihenfolge)
 
