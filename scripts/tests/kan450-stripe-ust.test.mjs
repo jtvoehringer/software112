@@ -39,6 +39,8 @@ describe('KAN-450: Checkout-Optionen und Nachziehen', () => {
       tax_id_collection: { enabled: true }, customer_update: { name: 'auto', address: 'auto' }, billing_address_collection: 'required',
       // Regression Testkauf 10.12.2026: Managed Payments (Kontostandard) lehnt default_tax_rates ab – je Checkout aus
       managed_payments: { enabled: false },
+      // Rückmeldung Testkauf 10.12.2026: Rechnungsempfänger ist der Betrieb (Firmenname als Pflichtfeld), nicht die Person
+      name_collection: { business: { enabled: true, optional: false } },
     })
     assert.ok(!('automatic_tax' in o), 'fester Steuersatz und Stripe Tax schließen sich aus')
   })
