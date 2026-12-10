@@ -152,6 +152,20 @@ describe('KAN-489: Besitzprüfung und PDF-Adresse (Mandantentrennung)', () => {
     assert.equal((await ar.holeRechnungsPdf(START, f.abruf)).ok, true)
     assert.equal(f.rufe[1].url, 'https://pay.stripe.com/v1/relativ.pdf')
 
+    // Regression Testkauf 10.12.2026: Stripe liefert das PDF über einen Datei-Host aus (stripeusercontent bzw. S3)
+    for (const ziel of ['https://files.stripeusercontent.com/v1/x.pdf', 'https://stripe-invoices.s3.amazonaws.com/x.pdf?X-Amz-Signature=a',
+      'https://s3.eu-west-1.amazonaws.com/bucket/x.pdf', 'https://bucket.s3.us-west-2.amazonaws.com/x.pdf']) {
+      f = mit([antwort(302, { location: ziel }), antwort(200)])
+      assert.equal((await ar.holeRechnungsPdf(START, f.abruf)).ok, true, ziel)
+      assert.equal(f.rufe[1].url, new URL(ziel).href)
+    }
+    for (const boese of ['https://boese.example/x.pdf', 'http://files.stripeusercontent.com/x.pdf', 'https://stripeusercontent.com.boese.example/x',
+      'https://amazonaws.com.boese.example/x', 'https://ec2.amazonaws.com/x', 'https://u:p@bucket.s3.amazonaws.com/x', 'https://169.254.169.254/x']) {
+      assert.equal(ar.pdfWeiterleitungOk(boese), null, boese)
+    }
+    // als Startadresse bleibt nur Stripe selbst erlaubt
+    assert.equal(ar.pdfAdresseOk('https://files.stripeusercontent.com/v1/x.pdf'), null)
+
     for (const ziel of ['https://boese.example/x.pdf', 'http://pay.stripe.com/x.pdf', 'http://169.254.169.254/latest', undefined]) {
       f = mit([antwort(302, { location: ziel }), antwort(200)])
       const r = await ar.holeRechnungsPdf(START, f.abruf)
