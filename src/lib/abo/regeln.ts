@@ -309,3 +309,15 @@ export function checkoutAboDaten(tenantId: string, steuersatzId: string): { meta
 export function nochKeinPaketGebucht(stripeStatus: string | null | undefined, hatAbo: boolean): boolean {
   return !hatAbo && !['canceled', 'cancelled'].includes(String(stripeStatus ?? ''))
 }
+
+/**
+ * Darf der Betrieb auf /abo selbst ein Paket wählen und den Stripe-Checkout starten (ohne bestehendes Abo)?
+ * Seit KAN-139 legt die Selbstregistrierung keinen Stripe-Kunden an – den erzeugt erst
+ * starteZahlungAction. Ein Betrieb mit gesetztem stripe_status (Selbstregistrierung: „incomplete“,
+ * nach Kündigung „canceled“) bucht deshalb auch ohne Kunden selbst (Befund 10.12.2026: Testkauf
+ * nach dem Stripe-Livegang ohne wählbares Paket). Ohne Status und ohne Kunden ist es ein von uns
+ * eingerichteter Betrieb (Altbestand, Pilotbetriebe) – dort bleibt der Hinweis „bitte kontaktieren“.
+ */
+export function paketSelbstBuchbar(p: { hatKunde: boolean; stripeStatus: string | null | undefined }): boolean {
+  return p.hatKunde || !!(p.stripeStatus ?? '').trim()
+}
