@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import RechtsSeite, { Abschnitt } from '@/components/RechtsSeite'
-import { ANBIETER } from '@/lib/marke'
+import { ANBIETER_VOLL } from '@/lib/marke'
 import { VERTRAG_DATUM, VERTRAG_FASSUNG, VERTRAG_PDF } from '@/lib/vertrag/fassung'
 
 export const metadata: Metadata = {
@@ -15,7 +15,7 @@ export default function AgbSeite() {
     <RechtsSeite titel="Allgemeine Geschäftsbedingungen" stand={`Version ${VERTRAG_FASSUNG} vom ${VERTRAG_DATUM}`}>
       <Abschnitt titel="Vertragsunterlagen">
         <p>
-          Für die Nutzung von software:112 gelten die folgenden Unterlagen der {ANBIETER.name}. Sie sind in einem
+          Für die Nutzung von software:112 gelten die folgenden Unterlagen der {ANBIETER_VOLL}. Sie sind in einem
           Dokument zusammengefasst:
         </p>
         <ul className="list-disc pl-5 space-y-1">

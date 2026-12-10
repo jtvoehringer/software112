@@ -1,10 +1,10 @@
 import type { Metadata } from 'next'
 import RechtsSeite, { Abschnitt } from '@/components/RechtsSeite'
-import { ANBIETER } from '@/lib/marke'
+import { ANBIETER, ANBIETER_VOLL } from '@/lib/marke'
 
 export const metadata: Metadata = {
   title: 'Datenschutz',
-  description: `Datenschutzerklärung von software:112 (${ANBIETER.name}).`,
+  description: `Datenschutzerklärung von software:112 (${ANBIETER_VOLL}).`,
 }
 
 // Datenschutzerklärung (KAN-300, 10.11.2026) – öffentlich erreichbar (PUBLIC_ROUTES in src/proxy.ts); AGB 10.1 verweist
@@ -16,7 +16,7 @@ export default function DatenschutzSeite() {
     <RechtsSeite titel="Datenschutzerklärung" stand="10. November 2026">
       <Abschnitt titel="1. Verantwortlicher">
         <p>
-          {ANBIETER.name}, {ANBIETER.adresse} ·
+          {ANBIETER_VOLL}, {ANBIETER.adresse} ·
           E-Mail <a href={`mailto:${ANBIETER.email}`} className="text-s112-blue-700 underline">{ANBIETER.email}</a>.
           Ein Datenschutzbeauftragter ist nicht bestellt, weil das Gesetz es nicht verlangt. Datenschutzanfragen richten Sie
           bitte an diese Adresse.

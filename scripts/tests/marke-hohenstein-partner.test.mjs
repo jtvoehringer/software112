@@ -30,6 +30,7 @@ describe('Marke Hohenstein Partner Solutions', () => {
   test('rechtlicher Anbieter bis zur Firmenbuch-Eintragung unverändert', () => {
     assert.equal(m.ANBIETER.name, 'Hohenstein Consulting OG')
     assert.equal(m.ANBIETER.firmenbuch, 'FN 582923 s')
+    assert.equal(m.ANBIETER_VOLL, 'Hohenstein Consulting OG (Umbenennung in Hohenstein Partner OG beantragt)')
   })
   test('Regression: keine „consulting solutions“ und kein Firmenname außerhalb von lib/marke.ts', () => {
     for (const d of dateien('src')) {
@@ -45,6 +46,6 @@ describe('Marke Hohenstein Partner Solutions', () => {
     assert.match(a, /<HohensteinLogo \/>/)
     assert.match(a, /\{PRODUKT_VON\}/)
     for (const p of ['src/app/impressum/page.tsx', 'src/app/datenschutz/page.tsx', 'src/app/agb/page.tsx'])
-      assert.match(quelle(p), /\{ANBIETER\.name\}/, p)
+      assert.match(quelle(p), /\{ANBIETER_VOLL\}/, p)
   })
 })

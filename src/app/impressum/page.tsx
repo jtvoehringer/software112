@@ -1,10 +1,10 @@
 import type { Metadata } from 'next'
 import RechtsSeite, { Abschnitt } from '@/components/RechtsSeite'
-import { ANBIETER, MARKE } from '@/lib/marke'
+import { ANBIETER, ANBIETER_VOLL, MARKE } from '@/lib/marke'
 
 export const metadata: Metadata = {
   title: 'Impressum',
-  description: `Impressum und Offenlegung von software:112 (${ANBIETER.name}).`,
+  description: `Impressum und Offenlegung von software:112 (${ANBIETER_VOLL}).`,
 }
 
 // Impressum (KAN-300, 10.11.2026): Informationspflichten nach § 5 ECG und Offenlegung nach § 25 MedienG –
@@ -14,7 +14,7 @@ export default function ImpressumSeite() {
     <RechtsSeite titel="Impressum" stand="10. November 2026">
       <Abschnitt titel="Anbieter und Medieninhaber">
         <p>
-          <strong>{ANBIETER.name}</strong><br />
+          <strong>{ANBIETER_VOLL}</strong><br />
           {ANBIETER.adresse}<br />
           E-Mail: <a href={`mailto:${ANBIETER.email}`} className="text-s112-blue-700 underline">{ANBIETER.email}</a>
         </p>
