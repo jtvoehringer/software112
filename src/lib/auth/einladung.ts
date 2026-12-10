@@ -19,13 +19,14 @@ import { roleLabel, type UserRole } from '@/lib/auth/roles'
 import { authFehlerText } from './authFehler'
 import { dbFehlerText, AktionsFehler } from '@/lib/fehler'
 import { PASSWORT_OFFEN } from './authLink'
+import { appUrl } from '@/lib/app/adresse'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type R = Record<string, any>
 
-export const APP_URL = (process.env.NEXT_PUBLIC_APP_URL ?? 'https://software112.icp-consultants.at').replace(/\/$/, '')
+export const APP_URL = appUrl()
 /** Ziel der Supabase-Einladungsmail (muss in Supabase unter Auth → Redirect URLs erlaubt sein) */
-export const EINLADUNG_REDIRECT = 'https://software112.icp-consultants.at/auth/invite'
+export const EINLADUNG_REDIRECT = `${APP_URL}/auth/invite`
 
 export function normalisiereEmail(email: string): string {
   return email.trim().toLowerCase()

@@ -4,6 +4,8 @@ import { exchangeCodeForTokens, encryptPass, m365ScopeFuer } from '@/lib/m365/gr
 import { ereignisMelden } from '@/lib/system/ereignis'
 import { pruefeState, loescheNonceCookie, NONCE_COOKIE } from '@/lib/m365/state'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { rueckwegUrsprung, rueckwegCookieDomain } from '@/lib/app/adresse'
+import { m365RueckwegZiel } from '@/lib/m365/rueckweg'
 
 export const dynamic = 'force-dynamic'
 type R = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -19,33 +21,38 @@ export async function GET(req: NextRequest) {
   // State prüfen (Signatur, Ablauf, Einmal-Wert aus dem Cookie) und mit der angemeldeten
   // Sitzung abgleichen – sonst könnte ein fremdes Postfach einem Konto untergeschoben
   // werden (Sicherheits-Welle 1, Befund S1)
+  // KAN-221: Microsoft kehrt unter der Basis immer auf die Hauptdomain zurück – Cookie gilt für die Basis, der
+  // Rückweg führt auf die Adresse des Betriebs aus dem State
+  const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host')
+  const cookieDomain = rueckwegCookieDomain(host)
   const geprueft = pruefeState(state, req.cookies.get(NONCE_COOKIE)?.value, 'benutzer')
   if (!geprueft) {
     console.error('[m365/user/callback] Ungültiger oder abgelaufener State')
-    return loescheNonceCookie(NextResponse.redirect(new URL('/nachrichten?fehler=invalid_state', req.url)))
+    return loescheNonceCookie(NextResponse.redirect(new URL('/nachrichten?fehler=invalid_state', req.url)), cookieDomain)
   }
   const { tenantId, userId } = geprueft
+  const admin = createSupabaseAdminClient()
+  const ziel = await m365RueckwegZiel(req, admin, tenantId)
+  const fertig = (pfad: string) => loescheNonceCookie(NextResponse.redirect(ziel(pfad)), cookieDomain)
   const { data: { user: sitzung } } = await (await createSupabaseServerClient()).auth.getUser()
   if (!sitzung || sitzung.id !== userId)
-    return loescheNonceCookie(NextResponse.redirect(new URL('/nachrichten?fehler=session_mismatch', req.url)))
+    return fertig('/nachrichten?fehler=session_mismatch')
 
-  if (error) return loescheNonceCookie(NextResponse.redirect(new URL(`/nachrichten?fehler=${encodeURIComponent(error)}`, req.url)))
-  if (!code) return loescheNonceCookie(NextResponse.redirect(new URL('/nachrichten?fehler=no_code', req.url)))
-  const admin = createSupabaseAdminClient()
+  if (error) return fertig(`/nachrichten?fehler=${encodeURIComponent(error)}`)
+  if (!code) return fertig('/nachrichten?fehler=no_code')
 
   const { data: cfg, error: cfgErr } = await (admin.from('tenant_einstellungen') as any)
     .select('m365_tenant_id, m365_client_id, m365_client_secret_enc, m365_kalender_schreiben')
     .eq('tenant_id', tenantId).maybeSingle()
-  if (cfgErr) return NextResponse.redirect(new URL('/nachrichten?fehler=db_fehler', req.url))
+  if (cfgErr) return fertig('/nachrichten?fehler=db_fehler')
   const c = cfg as R | null
-  if (!c) return NextResponse.redirect(new URL('/nachrichten?fehler=tenant_not_found', req.url))
+  if (!c) return fertig('/nachrichten?fehler=tenant_not_found')
 
   try {
     const { decryptPass } = await import('@/lib/email/crypto')
     const clientSecret = decryptPass(c.m365_client_secret_enc)
-    const host  = req.headers.get('x-forwarded-host') ?? req.headers.get('host') ?? 'software112.icp-consultants.at'
-    const proto = req.headers.get('x-forwarded-proto') ?? 'https'
-    const redirectUri = `${proto}://${host}/api/auth/m365/user/callback`
+    // dieselbe Ableitung wie beim Start (/api/auth/m365/user) – Microsoft verlangt die identische URI
+    const redirectUri = `${rueckwegUrsprung(host, req.headers.get('x-forwarded-proto'))}/api/auth/m365/user/callback`
 
     const scope  = m365ScopeFuer(c)
     const tokens = await exchangeCodeForTokens('common', c.m365_client_id, clientSecret, code, redirectUri, scope)
@@ -80,9 +87,9 @@ export async function GET(req: NextRequest) {
       .eq('tenant_id', tenantId).eq('user_id', userId).like('email_spiegel_info', 'Neu verbinden nötig%')
       if (e) void ereignisMelden({ art: 'db', quelle: 'callback/user_email_connections', meldung: e.message }) }
 
-    return loescheNonceCookie(NextResponse.redirect(new URL('/nachrichten?verbunden=1', req.url)))
+    return fertig('/nachrichten?verbunden=1')
   } catch (err) {
     console.error('[m365/user/callback] Fehler:', String(err))
-    return loescheNonceCookie(NextResponse.redirect(new URL(`/nachrichten?fehler=${encodeURIComponent(String(err))}`, req.url)))
+    return fertig(`/nachrichten?fehler=${encodeURIComponent(String(err))}`)
   }
 }

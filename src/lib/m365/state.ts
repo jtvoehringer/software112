@@ -30,14 +30,16 @@ export function erzeugeStateWert(inhalt: StateInhalt): { state: string; nonce: s
 }
 
 /** Einmal-Wert als HttpOnly-Cookie setzen (nur für die Rückkanal-Pfade) */
-export function setzeNonceCookie(res: NextResponse, nonce: string): NextResponse {
-  res.cookies.set(COOKIE, nonce, { httpOnly: true, secure: true, sameSite: 'lax', path: '/api/auth/m365', maxAge: GUELTIG_MS / 1000 })
+// KAN-221: Die Anmeldung startet auf der Betriebs-Subdomain, Microsoft kehrt auf die Hauptdomain zurück – mit `domain`
+// (Basis der Subdomains) gilt das Cookie für beide; ohne (localhost, Preview) nur für den Host der Anfrage.
+export function setzeNonceCookie(res: NextResponse, nonce: string, domain?: string): NextResponse {
+  res.cookies.set(COOKIE, nonce, { httpOnly: true, secure: true, sameSite: 'lax', path: '/api/auth/m365', maxAge: GUELTIG_MS / 1000, ...(domain ? { domain } : {}) })
   return res
 }
 
 /** Einmal-Wert-Cookie nach Verwendung löschen */
-export function loescheNonceCookie(res: NextResponse): NextResponse {
-  res.cookies.set(COOKIE, '', { httpOnly: true, secure: true, sameSite: 'lax', path: '/api/auth/m365', maxAge: 0 })
+export function loescheNonceCookie(res: NextResponse, domain?: string): NextResponse {
+  res.cookies.set(COOKIE, '', { httpOnly: true, secure: true, sameSite: 'lax', path: '/api/auth/m365', maxAge: 0, ...(domain ? { domain } : {}) })
   return res
 }
 

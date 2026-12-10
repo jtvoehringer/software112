@@ -33,6 +33,12 @@ const SICHERHEITS_HEADER = [
   { key: 'Content-Security-Policy-Report-Only', value: CSP },
 ]
 
+const EIGENE_BILD_HOSTS = (() => {
+  const basis = (process.env.NEXT_PUBLIC_S112_SUBDOMAIN_BASIS ?? '').trim().toLowerCase().replace(/^\.+|\.+$/g, '')
+  if (!basis || basis === 'software112.icp-consultants.at') return []
+  return [{ protocol: 'https' as const, hostname: basis }, { protocol: 'https' as const, hostname: `*.${basis}` }]
+})()
+
 const SUPABASE_HOST = (() => {
   try { return new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '').hostname } catch { return 'zwcsgnemijkpyxrqykul.supabase.co' }
 })()
@@ -70,7 +76,9 @@ const nextConfig: NextConfig = {
     // laufen jetzt mit <Image unoptimized>, optimiert wird nur noch aus dem eigenen Speicher.
     remotePatterns: [
       { protocol: 'https', hostname: SUPABASE_HOST, pathname: '/storage/v1/object/public/**' },
+      // KAN-221: eigene Adresse aus der Umgebung (Hauptdomain und Betriebs-Subdomains), bisherige bleibt bis zum Abbau
       { protocol: 'https', hostname: 'software112.icp-consultants.at' },
+      ...EIGENE_BILD_HOSTS,
     ],
   },
 }

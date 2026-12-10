@@ -16,6 +16,7 @@ import {
 } from '@/lib/newsletter/betrieb'
 import { neuesNewsletterToken, istNewsletterToken, newsletterTokenHash } from '@/lib/newsletter/token'
 import { ereignisMelden } from '@/lib/system/ereignis'
+import { appUrl } from '@/lib/app/adresse'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AR = Record<string, any>
@@ -24,7 +25,7 @@ const ERNEUT_NACH_MS = 10 * 60 * 1000  // Bestätigungsmail an dieselbe Adresse 
 const GUELTIG_MS     = 72 * 60 * 60 * 1000
 
 function baseUrl() {
-  return process.env.NEXT_PUBLIC_BASE_URL ?? 'https://software112.icp-consultants.at'
+  return appUrl()
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))

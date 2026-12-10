@@ -12,6 +12,7 @@
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { sendEmail } from '@/lib/brevo/api'
 import { canRead, type Lesebereich } from '@/lib/auth/lesebereiche'
+import { appUrl } from '@/lib/app/adresse'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type R = Record<string, any>
@@ -80,8 +81,8 @@ export async function sendeBenachrichtigung(e: Ereignis): Promise<void> {
   const empfaenger = e.bereich ? await nurMitLeserecht(e.tenantId, alle, e.bereich) : alle
   if (empfaenger.length === 0) return
   const kanaele = e.kanaele ?? ['app', 'email']
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? 'https://software112.icp-consultants.at').replace(/\/$/, '')
-  const hrefAbsolut = e.href ? (e.href.startsWith('http') ? e.href : `${appUrl}${e.href}`) : null
+  const basisUrl = appUrl()
+  const hrefAbsolut = e.href ? (e.href.startsWith('http') ? e.href : `${basisUrl}${e.href}`) : null
 
   const mitglieder = await ladeMitgliederMitEmail(e.tenantId)
   const vonName = mitglieder.find(m => m.user_id === e.ausgeloestVon)?.name ?? null

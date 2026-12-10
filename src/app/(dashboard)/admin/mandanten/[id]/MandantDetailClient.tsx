@@ -1,6 +1,7 @@
 'use client'
 import ErfolgsMeldung from '@/components/ErfolgsMeldung'
 import { PROFIL_ROLLEN_WAHL, rolleProfilWert } from '@/lib/auth/rolleProfil'
+import { appHost, appUrl, hauptUrl } from '@/lib/app/adresse'
 
 import Link from '@/components/ui/Link'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -1024,8 +1025,8 @@ function M365Tab({ tenant, settings }: { tenant: TenantDetail; settings: TenantS
           <p className="text-xs break-all">{m365Error}</p>
           {(m365Error.includes('AADSTS500113') || m365Error.includes('AADSTS50011')) && (
             <p className="text-xs">→ In Azure fehlt eine Umleitungs-URI. Unter „Authentifizierung“ → „+ Plattform hinzufügen“ → Web beide URIs eintragen:{' '}
-              <code className="bg-white px-1 rounded-sm">https://software112.icp-consultants.at/api/auth/m365/callback</code> und{' '}
-              <code className="bg-white px-1 rounded-sm">https://software112.icp-consultants.at/api/auth/m365/user/callback</code>.</p>
+              <code className="bg-white px-1 rounded-sm">{`${hauptUrl()}/api/auth/m365/callback`}</code> und{' '}
+              <code className="bg-white px-1 rounded-sm">{`${hauptUrl()}/api/auth/m365/user/callback`}</code>.</p>
           )}
           {(m365Error.includes('AADSTS7000215') || m365Error.includes('invalid_client')) && (
             <p className="text-xs">→ Der geheime Clientschlüssel ist falsch oder abgelaufen. Bitte in Azure unter „Zertifikate &amp; Geheimnisse“ ein neues Secret anlegen, den „Wert“ (nicht die Geheime Text-ID) kopieren und hier neu eintragen.</p>
@@ -1065,8 +1066,8 @@ function M365Tab({ tenant, settings }: { tenant: TenantDetail; settings: TenantS
             <li>portal.azure.com → App-Registrierungen → Neue Registrierung</li>
             <li>Authentifizierung → Plattform hinzufügen → Web – dort BEIDE Umleitungs-URIs eintragen (eine für diese Mandanten-Verbindung, eine für die persönliche Mailbox-Verbindung jedes einzelnen Users unter „Nachrichten“):
               <div className="mt-1 space-y-0.5">
-                <code className="block bg-white px-1 rounded-sm">https://software112.icp-consultants.at/api/auth/m365/callback</code>
-                <code className="block bg-white px-1 rounded-sm">https://software112.icp-consultants.at/api/auth/m365/user/callback</code>
+                <code className="block bg-white px-1 rounded-sm">{`${hauptUrl()}/api/auth/m365/callback`}</code>
+                <code className="block bg-white px-1 rounded-sm">{`${hauptUrl()}/api/auth/m365/user/callback`}</code>
               </div>
             </li>
             <li>Zertifikate & Geheimnisse → Neuer geheimer Clientschlüssel</li>
@@ -1624,9 +1625,9 @@ function ChecklisteTab({ tenant, settings, members }: {
         <p className="font-semibold">Supabase Setup für neuen Benutzer</p>
         <p>1. Klicke auf <strong>Benutzer einladen</strong> und trage die E-Mail-Adresse ein.</p>
         <p>2. Supabase sendet automatisch eine Einladungs-E-Mail mit Link zum Passwort setzen.</p>
-        <p>3. Nach Passwort-Setzen kann sich der Benutzer unter <a href="https://software112.icp-consultants.at/login" target="_blank" rel="noreferrer" className="underline">software112.icp-consultants.at/login</a> anmelden.</p>
+        <p>3. Nach Passwort-Setzen kann sich der Benutzer unter <a href={`${appUrl()}/login`} target="_blank" rel="noreferrer" className="underline">{`${appHost()}/login`}</a> anmelden.</p>
         <p className="font-semibold mt-2">Stripe Webhook (einmalig global, nicht pro Mandant)</p>
-        <p>Endpoint in Stripe Dashboard registrieren: <code className="bg-white/60 px-1 rounded-sm font-mono">https://software112.icp-consultants.at/api/stripe/webhook</code></p>
+        <p>Endpoint in Stripe Dashboard registrieren: <code className="bg-white/60 px-1 rounded-sm font-mono">{`${hauptUrl()}/api/stripe/webhook`}</code></p>
         <p>Events: <code className="bg-white/60 px-1 rounded-sm font-mono">customer.subscription.*</code>, <code className="bg-white/60 px-1 rounded-sm font-mono">invoice.payment_succeeded</code>, <code className="bg-white/60 px-1 rounded-sm font-mono">invoice.payment_failed</code></p>
         <p className="font-semibold mt-2">Tenant-ID (für technische Konfiguration)</p>
         <code className="bg-white/60 px-2 py-0.5 rounded-sm font-mono">{tenant.id}</code>
