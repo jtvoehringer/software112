@@ -6,6 +6,7 @@
 
 import 'server-only'
 import QRCode from 'qrcode'
+import { appUrl } from '@/lib/app/adresse'
 
 const OPTIONEN = { errorCorrectionLevel: 'M' as const, margin: 1 }
 
@@ -21,5 +22,5 @@ export async function qrPngDataUrl(text: string, breite = 400): Promise<string> 
 
 /** Öffentliche Basisadresse der App (Weinpass auf der Flasche) */
 export function appBasisUrl(): string {
-  return (process.env.NEXT_PUBLIC_APP_URL ?? 'https://software112.icp-consultants.at').replace(/\/+$/, '')
+  return appUrl()
 }

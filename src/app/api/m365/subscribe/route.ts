@@ -11,6 +11,7 @@ import { schreibSperreKonflikt } from '@/lib/auth/sperren'
 import { istPlattformAdmin } from '@/lib/auth/plattformAdmin'
 import { dbFehlerText } from '@/lib/fehler'
 import { leseKonflikt } from '@/lib/api/lesebereich'
+import { rueckwegUrsprung } from '@/lib/app/adresse'
 
 export const dynamic = 'force-dynamic'
 type R = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -88,9 +89,8 @@ export async function POST(req: NextRequest) {
       if (allCfgsErr) return NextResponse.json({ fehler: `Daten konnten nicht geladen werden: ${dbFehlerText(allCfgsErr)}` }, { status: 500 })
       const cfgs = (allCfgs ?? []) as R[]
       let renewed = 0
-      const host  = req.headers.get('x-forwarded-host') ?? req.headers.get('host') ?? 'software112.icp-consultants.at'
-      const proto = req.headers.get('x-forwarded-proto') ?? 'https'
-      const notificationUrl = `${proto}://${host}/api/m365/webhook`
+      // KAN-221: unter der Basis immer die Hauptdomain, sonst der Host der Anfrage
+      const notificationUrl = `${rueckwegUrsprung(req.headers.get('x-forwarded-host') ?? req.headers.get('host'), req.headers.get('x-forwarded-proto'))}/api/m365/webhook`
       const expiresAt = new Date(Date.now() + 4230 * 60 * 1000).toISOString()
       for (const cfg of cfgs) {
         try {
@@ -139,9 +139,7 @@ export async function POST(req: NextRequest) {
     const accessToken = await getValidAccessToken(c, admin)
 
     // Webhook-URL aus Request-Host ableiten
-    const host  = req.headers.get('x-forwarded-host') ?? req.headers.get('host') ?? 'software112.icp-consultants.at'
-    const proto = req.headers.get('x-forwarded-proto') ?? 'https'
-    const notificationUrl = `${proto}://${host}/api/m365/webhook`
+    const notificationUrl = `${rueckwegUrsprung(req.headers.get('x-forwarded-host') ?? req.headers.get('host'), req.headers.get('x-forwarded-proto'))}/api/m365/webhook`
 
     // Ablauf: max 4230 Minuten (≈ 3 Tage) für Mail-Subscriptions
     const expiresAt = new Date(Date.now() + 4230 * 60 * 1000).toISOString()

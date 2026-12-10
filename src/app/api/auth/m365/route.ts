@@ -9,6 +9,7 @@ import { schreibSperre } from '@/lib/auth/sperren'
 import { sperrAntwortKoerper } from '@/lib/abo/regeln'
 import { dbFehlerText } from '@/lib/fehler'
 import { leseKonflikt } from '@/lib/api/lesebereich'
+import { rueckwegUrsprung, rueckwegCookieDomain } from '@/lib/app/adresse'
 
 export const dynamic = 'force-dynamic'
 type R = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -39,13 +40,13 @@ export async function GET(req: NextRequest) {
   if (!c?.m365_tenant_id || !c?.m365_client_id)
     return NextResponse.redirect(new URL('/admin/mandanten', req.url))
 
-  // Host aus dem Request ableiten → funktioniert für localhost UND Production
-  const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host') ?? 'software112.icp-consultants.at'
-  const proto = req.headers.get('x-forwarded-proto') ?? 'https'
-  const redirectUri = `${proto}://${host}/api/auth/m365/callback`
+  // KAN-221: unter der Basis immer die Hauptdomain (eine Umleitungs-URI in Entra für alle Betriebs-Subdomains),
+  // sonst der Host der Anfrage (localhost, Preview)
+  const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host')
+  const redirectUri = `${rueckwegUrsprung(host, req.headers.get('x-forwarded-proto'))}/api/auth/m365/callback`
   // Signierter State + Einmal-Wert im Cookie (Sicherheits-Welle 1, Befund S1)
   const { state, nonce } = erzeugeStateWert({ tenantId, userId: user.id, zweck: 'betrieb' })
   const authUrl = m365AuthUrl(c.m365_tenant_id, c.m365_client_id, redirectUri, state)
 
-  return setzeNonceCookie(NextResponse.redirect(authUrl), nonce)
+  return setzeNonceCookie(NextResponse.redirect(authUrl), nonce, rueckwegCookieDomain(host))
 }

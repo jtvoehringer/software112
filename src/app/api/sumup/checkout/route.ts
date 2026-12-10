@@ -10,6 +10,7 @@ import { schreibSperreKonflikt } from '@/lib/auth/sperren'
 import { jsonBody, ungueltigeAnfrage } from '@/lib/api/body'
 import { dbFehlerText } from '@/lib/fehler'
 import { leseKonflikt } from '@/lib/api/lesebereich'
+import { appUrl, rueckkehrUrsprung } from '@/lib/app/adresse'
 
 // POST /api/sumup/checkout
 // Erstellt einen SumUp Checkout für einen Verkaufsposten.
@@ -80,7 +81,7 @@ export async function POST(req: NextRequest) {
   // SumUp Checkout API aufrufen
   // return_url = Webhook-Adresse (SumUp meldet dorthin Statusänderungen, signiert je Checkout,
   // siehe lib/sumup/webhook.ts); redirect_url = Rücksprung in die App nach der Zahlung
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://software112.icp-consultants.at'
+  const baseUrl = appUrl()
   const sumupPayload = {
     checkout_reference: checkoutRef,
     amount:             betrag,
@@ -88,7 +89,8 @@ export async function POST(req: NextRequest) {
     merchant_code:      einst.sumup_merchant_code,
     description:        beschreibung ?? 'Weinverkauf',
     return_url:         sumupWebhookUrl(baseUrl, tenantId, (localCheckout as R).id),
-    redirect_url:       `${baseUrl.replace(/\/$/, '')}/weinhandel/verkauf`,
+    // KAN-221: zurück auf die Adresse des Betriebs (Subdomain der Anfrage), nicht auf die Hauptdomain
+    redirect_url:       `${rueckkehrUrsprung(req.headers.get('x-forwarded-host') ?? req.headers.get('host'))}/weinhandel/verkauf`,
   }
 
   let sumupCheckoutId: string | null = null

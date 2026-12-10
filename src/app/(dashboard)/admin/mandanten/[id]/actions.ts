@@ -27,6 +27,7 @@ import { austrittsWerte, beitrittFehler, beitrittsWerte, gemeinschaftsFreigaben,
 import { premiumSupportEingabeFehler } from '@/lib/abo/premiumSupport'
 import { wienJetzt } from '@/lib/datum/wien'
 import { authFehlerText } from '@/lib/auth/authFehler'
+import { appUrl } from '@/lib/app/adresse'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type R = Record<string, any>
@@ -684,7 +685,7 @@ export async function createStripeCheckoutSession(tenantId: string, paket: strin
   const { customerId } = await ladeStripeIds(tenantId)
   if (!customerId) return { error: 'Zuerst Stripe Customer anlegen.' }
 
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://software112.icp-consultants.at'
+  const baseUrl = appUrl()
   // KAN-450: ohne hinterlegten Umsatzsteuersatz kein Checkout – nie netto abrechnen
   const steuersatzId = stripeSteuersatzId()
   if (!steuersatzId) return { error: STEUERSATZ_FEHLT }
@@ -715,7 +716,7 @@ export async function createStripePortalSession(tenantId: string) {
   const { customerId } = await ladeStripeIds(tenantId)
   if (!customerId) return { error: 'Für diesen Betrieb ist kein Stripe Customer hinterlegt.' }
 
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://software112.icp-consultants.at'
+  const baseUrl = appUrl()
 
   try {
     const session = await getStripe().billingPortal.sessions.create({

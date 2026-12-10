@@ -21,11 +21,14 @@ export const istProfilRolle = (r: Rolle): r is ProfilRolle => (PROFIL_ROLLEN as 
 
 /** Produktion – schreibende Tests dagegen sind ausgeschlossen (siehe e2e/README.md) */
 export const PRODUKTIONS_DOMAIN = 'software112.icp-consultants.at'
+/** KAN-221: Produkt-Domain ab dem Umzug – beide Adressen gelten als Produktion (die alte leitet weiter) */
+export const PRODUKTIONS_DOMAINS = [PRODUKTIONS_DOMAIN, 'software112.at'] as const
 export const PRODUKTIONS_SUPABASE_REF = 'zwcsgnemijkpyxrqykul'
 
 /** Staging (seit 26.09.2026): eigene Datenbank, Vercel-Umgebung „staging“ baut den Branch staging.
  *  Schreibende Tests gegen eine entfernte Adresse sind NUR gegen dieses Supabase-Projekt erlaubt. */
 export const STAGING_DOMAIN = 'staging.software112.icp-consultants.at'
+export const STAGING_DOMAINS = [STAGING_DOMAIN, 'staging.software112.at'] as const
 export const STAGING_SUPABASE_REF = 'sjpeghrlhsowmquacjhb'
 export const STAGING_SUPABASE_URL = `https://${STAGING_SUPABASE_REF}.supabase.co`
 
@@ -71,13 +74,13 @@ export function istLokal(url: string = BASE_URL): boolean {
   }
 }
 
-/** Produktion: die Hauptdomain oder eine Betriebs-Subdomain (*.software112.icp-consultants.at) – nicht Staging.
+/** Produktion: die Hauptdomain oder eine Betriebs-Subdomain (*.software112.icp-consultants.at, *.software112.at) – nicht Staging.
  *  Vorher ein includes() auf den Domainnamen: das traf auch staging.software112… und hätte Staging blockiert. */
 export function istProduktionsHost(url: string = BASE_URL): boolean {
   let h: string
-  try { h = new URL(url).hostname.toLowerCase() } catch { return url.toLowerCase().includes(PRODUKTIONS_DOMAIN) }
-  if (h === STAGING_DOMAIN) return false
-  return h === PRODUKTIONS_DOMAIN || h.endsWith('.' + PRODUKTIONS_DOMAIN)
+  try { h = new URL(url).hostname.toLowerCase() } catch { return PRODUKTIONS_DOMAINS.some(d => url.toLowerCase().includes(d)) }
+  if ((STAGING_DOMAINS as readonly string[]).includes(h)) return false
+  return PRODUKTIONS_DOMAINS.some(d => h === d || h.endsWith('.' + d))
 }
 
 /** Lokaler Supabase-Stack (supabase start) */

@@ -23,6 +23,8 @@ import { schreibSperreFehler } from '@/lib/auth/sperren'
 import { aboPositionAus, paketPosition, paketwechselVerbundFehler } from '@/lib/abo/verbund'
 import { buchenFehler, premiumPositionFuer, PREMIUM_ART } from '@/lib/abo/premiumStripe'
 import { heuteWien, kuendigungZumMonatsende, premiumSupportStand } from '@/lib/abo/premiumSupport'
+import { headers } from 'next/headers'
+import { rueckkehrUrsprung } from '@/lib/app/adresse'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type R = Record<string, any>
@@ -52,7 +54,9 @@ export async function createOwnStripePortalSession() {
     return { error: 'Für Ihren Betrieb ist noch kein Zahlungskonto hinterlegt. Bitte kontaktieren Sie uns, damit wir Ihr Abo einrichten.' }
   }
 
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://software112.icp-consultants.at'
+  // KAN-221: zurück auf die Adresse des Betriebs (Subdomain der Anfrage) – auf der Hauptdomain gälte der Betrieb aus dem Cookie
+  const kopf = await headers()
+  const baseUrl = rueckkehrUrsprung(kopf.get('x-forwarded-host') ?? kopf.get('host'))
 
   try {
     const session = await getStripe().billingPortal.sessions.create({
@@ -139,7 +143,9 @@ export async function starteZahlungAction(paketWunsch?: string, buchhaltungsart?
     if (fehler) return { error: fehler }
   }
 
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://software112.icp-consultants.at'
+  // KAN-221: Rücksprung auf die Adresse des Betriebs (Subdomain der Anfrage)
+  const kopf = await headers()
+  const baseUrl = rueckkehrUrsprung(kopf.get('x-forwarded-host') ?? kopf.get('host'))
   try {
     const session = await getStripe().checkout.sessions.create({
       customer:    customerId,

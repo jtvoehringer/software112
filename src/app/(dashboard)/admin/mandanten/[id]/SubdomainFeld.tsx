@@ -8,6 +8,7 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { fehlerText } from '@/lib/fehler'
 import { subdomainBasis, subdomainFehler } from '@/lib/tenant/subdomain'
+import { appHost } from '@/lib/app/adresse'
 
 export default function SubdomainFeld({ tenantId, subdomain, speichern }: {
   tenantId: string
@@ -20,7 +21,7 @@ export default function SubdomainFeld({ tenantId, subdomain, speichern }: {
   const [ok, setOk] = useState(false)
   const [pending, startTransition] = useTransition()
   if (subdomain === undefined) return null
-  const basis = subdomainBasis() || 'software112.icp-consultants.at'
+  const basis = subdomainBasis() || appHost()
   const t = wert.trim().toLowerCase()
   const lokalFehler = t ? subdomainFehler(t) : null
 

@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { hatBestaetigtenFaktor, zweiFaktorErfuellt } from '@/lib/auth/mfa'
 import { authCookieOptionen } from '@/lib/tenant/subdomain'
+import { alteAdresseZiel } from '@/lib/app/adresse'
 import { elabelRewritePfad } from '@/lib/elabel/oeffentlich'
 import { sichererWeiterPfad, weiterFuerUmleitung } from '@/lib/tenant/waechter'
 import { ABMELDE_GRUND, SITZUNG_COOKIE, pruefeSitzung, sitzungWert } from '@/lib/auth/sitzung'
@@ -26,6 +27,12 @@ export async function proxy(request: NextRequest) {
     url.pathname = elabelPfad
     return NextResponse.rewrite(url)
   }
+
+  // KAN-221: Seiten unter der früheren Basis (S112_ALTE_BASIS) leiten dauerhaft auf die neue weiter – Pfad, Abfrage
+  // und Betriebs-Subdomain bleiben. /api läuft nicht durch den Proxy (Matcher): Webhooks und Cron antworten weiter
+  // unter der alten Adresse, bis sie umgestellt sind.
+  const alteZiel = alteAdresseZiel(request.headers.get('x-forwarded-host') ?? request.headers.get('host'), `${request.nextUrl.pathname}${request.nextUrl.search}`)
+  if (alteZiel) return NextResponse.redirect(alteZiel, 308)
 
   let supabaseResponse = NextResponse.next({ request })
   // KAN-31: gemeinsames Anmelde-Cookie für Basis und Betriebs-Subdomains (nur mit NEXT_PUBLIC_S112_SUBDOMAIN_BASIS)

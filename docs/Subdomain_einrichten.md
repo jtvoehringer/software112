@@ -83,3 +83,47 @@ Das gilt für Einladung, Passwort-Reset und `/auth/callback`. Die Site URL bleib
 ## Zurück
 
 Umgebungsvariable entfernen und neu deployen. Danach melden sich alle wieder einmal neu an und wählen ihren Betrieb; die Subdomains zeigen dann wie die Hauptdomain den Betrieb aus dem Cookie.
+
+## 7. Umzug auf die Produkt-Domain `software112.at` (KAN-221)
+
+Stand 10.12.2026: vorbereitet, **noch nicht umgestellt**. Reihenfolge laut Entscheidung Jörgen (10.12.2026): zuerst das Vercel-Projekt ins Team der OG übertragen (KAN-445), dann die Domain zuordnen. Beim Transfer bleibt die Stammdomain sonst im alten Team.
+
+Adressen nach dem Umzug (Jörgen, 10.12.2026):
+
+| Betrieb | Adresse |
+|---|---|
+| Anmeldung, Registrierung, Betriebswahl | `software112.at` |
+| Weingut Johannes Gebeshuber | `gebeshuber.software112.at` |
+| Spaetrot Gebeshuber GmbH | `spaetrot.software112.at` |
+| Weingut Richard Zahel (neu) | `zahel.software112.at` |
+| Staging | `staging.software112.at` |
+
+### Was der Code dafür braucht
+
+Die Adresse steht an einer Stelle (`src/lib/app/adresse.ts`). Umgestellt wird nur die Umgebung in Vercel (Production), danach Redeploy:
+
+| Variable | Wert | Wirkung |
+|---|---|---|
+| `NEXT_PUBLIC_APP_URL` | `https://software112.at` | Links in Mails (Einladung, Passwort, Benachrichtigung, Newsletter), Rückwege von Stripe und SumUp, QR-Codes |
+| `NEXT_PUBLIC_S112_SUBDOMAIN_BASIS` | `software112.at` | Betriebs-Subdomains und gemeinsames Anmelde-Cookie |
+| `S112_ALTE_BASIS` | `software112.icp-consultants.at` | Seiten der alten Adresse leiten dauerhaft (308) weiter: Pfad, Abfrage und Subdomain bleiben |
+| `NEXT_PUBLIC_BASE_URL` | entfällt | nur noch Rückfall, wenn `NEXT_PUBLIC_APP_URL` fehlt |
+
+- **Weiterleitung:** Sie greift nur für Seiten. `/api` läuft nicht durch den Proxy. Webhooks (Stripe, SumUp, Microsoft) und Cron antworten deshalb weiter unter der alten Adresse, bis sie umgestellt sind. Gedruckte QR-Codes mit der alten Adresse (Weinpass, Behälter) bleiben gültig.
+- **Microsoft 365:** Die Anmeldung läuft unter der Basis immer über die Hauptdomain, auch wenn sie auf einer Betriebs-Subdomain gestartet wurde. Entra erlaubt keine Wildcard-Umleitungs-URIs. Je App-Registrierung genügen deshalb zwei Einträge: `https://software112.at/api/auth/m365/callback` und `https://software112.at/api/auth/m365/user/callback`. Die Mandantenverwaltung zeigt die gültigen Adressen an.
+- **Alte Domains** bleiben am Projekt, solange die Weiterleitung gebraucht wird. Erst danach die einzelnen CNAMEs bei World4You und die Vercel-Domains abbauen.
+
+### Ablauf der Umstellung
+
+1. Staging: `staging.software112.at` zuordnen, Supabase-Staging (Site URL, Redirect-URLs), E2E und `npm run test:db`.
+2. Vercel Production: `software112.at` und `*.software112.at` zuordnen, Wildcard-Zertifikat abwarten und prüfen.
+3. Supabase Auth Produktion: Site URL `https://software112.at`, Redirect-URLs `https://software112.at/**` und `https://*.software112.at/**` ergänzen. Die alten Einträge bleiben vorerst. E-Mail-Vorlagen auf feste Adressen prüfen.
+4. Variablen wie oben setzen, Redeploy.
+5. Subdomain `gebeshuber` am Weingut Johannes Gebeshuber eintragen (Mandantenverwaltung).
+6. Stripe: neuen Webhook-Endpunkt `https://software112.at/api/stripe/webhook` zusätzlich anlegen, `STRIPE_WEBHOOK_SECRET` umstellen, alten Endpunkt erst nach einem bestätigten Ereignis entfernen.
+7. Microsoft 365 (nur Gebeshuber): Der Betrieb ergänzt die zwei Umleitungs-URIs in Entra. Danach die Abos der Postfächer erneuern (`/api/m365/subscribe`), damit Microsoft an die neue Adresse meldet.
+8. Monitor (`docs/Verfuegbarkeit_Monitor.md`), Stripe-Doku und E2E-Adressen nachziehen.
+
+**Rückweg:** Variablen auf die alten Werte, Redeploy. Die alten Domains bleiben bis zur Abnahme unverändert am Projekt.
+
+**Was die Benutzer merken:** Alle melden sich einmal neu an (neue Cookie-Domain) und wählen ihren Betrieb einmal neu. Lesezeichen und installierte Apps (PWA) mit der alten Adresse landen über die Weiterleitung am Ziel. Die App am Handy am besten von der neuen Adresse neu installieren.
