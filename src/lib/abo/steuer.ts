@@ -34,16 +34,21 @@ export function stripeSteuersatzId(env: Record<string, string | undefined> = pro
  * Dazu Managed Payments aus (Befund Testkauf 10.12.2026): Im Live-Konto ist es standardmäßig an, Stripe wäre dann
  * Verkäufer (merchant of record) und lehnt default_tax_rates, tax_id_collection und customer_update ab. Wir verkaufen
  * selbst und rechnen 20 % USt (KAN-450) – deshalb je Checkout ausdrücklich aus, unabhängig von der Kontoeinstellung.
+ * Rechnungsempfänger ist der Betrieb, nicht die Person mit der Karte (Rückmeldung Jörgen zum Testkauf 10.12.2026): Wegen
+ * customer_update.name = 'auto' überschrieb Stripe den Kundennamen (Betriebsname) mit dem Namen der Rechnungsadresse.
+ * Mit name_collection.business (Pflichtfeld „Firmenname“) setzt Stripe business_name und damit customer.name auf den Betrieb.
  */
 export function checkoutSteuerOptionen(): {
   tax_id_collection: { enabled: true }
   customer_update: { name: 'auto'; address: 'auto' }
   billing_address_collection: 'required'
   managed_payments: { enabled: false }
+  name_collection: { business: { enabled: true; optional: false } }
 } {
   return {
     tax_id_collection: { enabled: true }, customer_update: { name: 'auto', address: 'auto' }, billing_address_collection: 'required',
     managed_payments: { enabled: false },
+    name_collection: { business: { enabled: true, optional: false } },
   }
 }
 
