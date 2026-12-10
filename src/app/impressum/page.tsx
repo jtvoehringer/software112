@@ -1,9 +1,10 @@
 import type { Metadata } from 'next'
 import RechtsSeite, { Abschnitt } from '@/components/RechtsSeite'
+import { ANBIETER, MARKE } from '@/lib/marke'
 
 export const metadata: Metadata = {
   title: 'Impressum',
-  description: 'Impressum und Offenlegung von software:112 (Hohenstein Consulting OG).',
+  description: `Impressum und Offenlegung von software:112 (${ANBIETER.name}).`,
 }
 
 // Impressum (KAN-300, 10.11.2026): Informationspflichten nach § 5 ECG und Offenlegung nach § 25 MedienG –
@@ -13,15 +14,16 @@ export default function ImpressumSeite() {
     <RechtsSeite titel="Impressum" stand="10. November 2026">
       <Abschnitt titel="Anbieter und Medieninhaber">
         <p>
-          <strong>Hohenstein Consulting OG</strong><br />
-          Jubiläumsstraße 43, 2352 Gumpoldskirchen, Österreich<br />
-          E-Mail: <a href="mailto:office@hohenstein-partner.at" className="text-s112-blue-700 underline">office@hohenstein-partner.at</a>
+          <strong>{ANBIETER.name}</strong><br />
+          {ANBIETER.adresse}<br />
+          E-Mail: <a href={`mailto:${ANBIETER.email}`} className="text-s112-blue-700 underline">{ANBIETER.email}</a>
         </p>
         <p>
-          Firmenbuchnummer: FN 582923 s · Firmenbuchgericht: Landesgericht Wiener Neustadt<br />
-          UID-Nummer: ATU78564457<br />
+          Firmenbuchnummer: {ANBIETER.firmenbuch} · Firmenbuchgericht: {ANBIETER.gericht}<br />
+          UID-Nummer: {ANBIETER.uid}<br />
           Vertretungsbefugte Gesellschafter: Paul Derstroff, Johannes Gebeshuber, Jörgen Vöhringer
         </p>
+        <p>Marke: {MARKE}</p>
         <p>Unternehmensgegenstand: Entwicklung, Vertrieb und Betrieb der Software software:112 für Weinbaubetriebe.</p>
       </Abschnitt>
 

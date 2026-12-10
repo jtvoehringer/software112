@@ -35,7 +35,7 @@ describe('KAN-300: öffentliche Rechtsseiten', () => {
   })
   test('Datenschutzerklärung nennt Verantwortlichen, Rechte und Datenschutzbehörde; ohne App-Rahmen', () => {
     const d = quelle('src/app/datenschutz/page.tsx')
-    assert.match(d, /Hohenstein Consulting OG/)
+    assert.match(d, /\{ANBIETER\.name\}/)
     assert.match(d, /Datenschutzbehörde/)
     assert.match(d, /Auftragsverarbeitung/)
     assert.doesNotMatch(quelle('src/components/RechtsSeite.tsx'), /<main[^>]*data-app-rahmen/)

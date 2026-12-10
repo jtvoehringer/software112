@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react'
 import { CheckCircle2, TrendingUp } from 'lucide-react'
 import { useDialog } from '@/components/ui/useDialog'
+import { MARKE } from '@/lib/marke'
 
 type ReleaseNote = {
   id: string; version: string; titel: string
@@ -88,7 +89,7 @@ export default function ReleaseNotesModal() {
 
           <div className="border-t border-s112-border pt-4">
             <p className="text-sm text-s112-text-2">Mit freundlichen Grüßen</p>
-            <p className="text-sm font-semibold text-s112-text mt-1">Hohenstein Consulting OG</p>
+            <p className="text-sm font-semibold text-s112-text mt-1">{MARKE}</p>
           </div>
 
           <button onClick={schliessen}
