@@ -16,7 +16,7 @@ Vertrag Anlage 3, Abschnitt 6: jährlicher Test, ob sich die Datensicherung tats
 
 1. **Supabase-Dashboard** → Projekt „Software112“ → Database → Backups → Reiter **„Restore to a New Project“**.
    Falls der Reiter fehlt, sind physische Sicherungen für das Projekt nicht aktiv – dann Supabase-Support fragen oder den Test per Download der Tagessicherung und Einspielen in ein leeres Projekt durchführen.
-2. Jüngste Sicherung wählen, neues Projekt in derselben Region wie das Original anlegen lassen (**eu-west-1, Irland** – wie im Sicherheitsblatt angegeben), Name `software112-restoretest-JJJJ-MM`.
+2. Jüngste Sicherung wählen (in der Liste **oben**, die älteste steht unten), neues Projekt in derselben Region wie das Original anlegen lassen (**eu-west-1, Irland** – wie im Sicherheitsblatt angegeben), Name `software112-restoretest-JJJJ-MM`.
    Das Original bleibt unberührt. Das neue Projekt kostet anteilig wie ein Pro-Projekt – nach dem Test löschen.
 3. Sobald das neue Projekt läuft: `scripts/restore-test.sql` auf **beiden** Projekten ausführen (oder Claude bitten, den Abgleich über die Supabase-Verbindung zu machen).
 4. Vergleichen:
@@ -32,6 +32,8 @@ Vertrag Anlage 3, Abschnitt 6: jährlicher Test, ob sich die Datensicherung tats
 
 104 Tabellen, 28.380 Datensätze, 9 Benutzerkonten, höchste Migration 20260923140145.
 
+Stand 10.12.2026: 150 Tabellen, 14 Benutzerkonten, 6 2FA-Faktoren, 8 Dateien im Speicher, höchste Migration 20261207182536, Datenbank rund 72 MB.
+
 ## Befund aus der Vorbereitung
 
 Die Datenbanksicherung enthält **keine Dateien aus dem Speicher**. Heute sind das nur 3 Dateien (Logos, ein Dokument, zusammen ca. 120 kB). Sobald Belege oder Dokumente in größerem Umfang hochgeladen werden (Aufbewahrungspflicht 7 Jahre), braucht es eine eigene Dateisicherung, z. B. einen wöchentlichen Export in einen zweiten Speicher. Bis dahin: kein Handlungsbedarf, aber vor der Freischaltung des Beleg-Uploads für Kunden erledigen.
@@ -40,4 +42,6 @@ Die Datenbanksicherung enthält **keine Dateien aus dem Speicher**. Heute sind d
 
 | Datum | Sicherung vom | Durchgeführt von | Ergebnis | Dauer bis lauffähig |
 | --- | --- | --- | --- | --- |
-| | | | | |
+| 10.12.2026 | 03.12.2026, 02:27 | Jörgen Vöhringer, Claude | bestanden – Aufbau und Daten wie zum Zeitpunkt der Sicherung, FK-Waisen 0; Einzelheiten in `docs/Wiederherstellungstest_2026-12.md` | höchstens rund 14 Minuten |
+
+Nächster Test: **November 2027** (jährlich im November, Entscheidung Jörgen 10.12.2026).
