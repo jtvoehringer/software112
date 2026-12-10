@@ -3,7 +3,7 @@ import type { Metadata } from 'next'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { getCurrentUserRole, getCurrentMembership, canAdmin } from '@/lib/auth/roles'
 import { STRIPE_PLAN_LABELS, STRIPE_STATUS_META } from '@/lib/stripe/client'
-import { aboStandBerechnen, nochKeinPaketGebucht } from '@/lib/abo/regeln'
+import { aboStandBerechnen, nochKeinPaketGebucht, paketSelbstBuchbar } from '@/lib/abo/regeln'
 import { PAKET_REIHENFOLGE, PAKETE, paketAusPlan, paketPriceId } from '@/lib/pakete'
 import { mandantenText } from '@/lib/abo/verbund'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
@@ -47,7 +47,8 @@ export default async function AboPage() {
   const t = tenantRow as R | null
   const stripeStatus = (t?.stripe_status ?? null) as string | null
   const stripePlan   = (t?.stripe_plan ?? null) as string | null
-  const hasCustomer  = !!t?.stripe_customer_id
+  // Selbst buchen auch ohne Stripe-Kunden, sobald der Betrieb aus der Selbstregistrierung kommt (Status gesetzt)
+  const selbstBuchbar = paketSelbstBuchbar({ hatKunde: !!t?.stripe_customer_id, stripeStatus })
   // Self-Service-Signup wurde ohne Stripe-Checkout-Abschluss abgebrochen:
   // Customer existiert ggf. schon, aber (noch) keine Subscription - dann
   // "Zahlung nachholen" statt "Zahlungsdaten verwalten" (Portal setzt ein
@@ -165,7 +166,7 @@ export default async function AboPage() {
         ohnePaket={ohnePaket}
         warned={warned}
         darfVerwalten={canAdmin(role)}
-        hasCustomer={hasCustomer}
+        selbstBuchbar={selbstBuchbar}
         hatAbo={hatAbo}
         planLabel={planLabel}
         statusLabel={statusMeta?.label ?? null}

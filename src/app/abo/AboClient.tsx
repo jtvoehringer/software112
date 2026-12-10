@@ -23,7 +23,7 @@ export default function AboClient({
   ohnePaket,
   warned,
   darfVerwalten,
-  hasCustomer,
+  selbstBuchbar,
   hatAbo,
   planLabel,
   statusLabel,
@@ -41,7 +41,8 @@ export default function AboClient({
   ohnePaket:       boolean
   warned:          boolean
   darfVerwalten:   boolean
-  hasCustomer:     boolean
+  /** Paket selbst wählen und Checkout starten (Kunde vorhanden oder Selbstregistrierung, paketSelbstBuchbar) */
+  selbstBuchbar:   boolean
   hatAbo:          boolean
   planLabel:       string | null
   statusLabel:     string | null
@@ -262,7 +263,7 @@ export default function AboClient({
               >
                 {loading ? 'Wird geöffnet…' : 'Zahlungsdaten verwalten'}
               </button>
-            ) : hasCustomer ? (
+            ) : selbstBuchbar ? (
               // Self-Service-Signup ohne abgeschlossenen Checkout: noch kein
               // Abo vorhanden - das Customer-Portal (oben) hätte hier nichts
               // zu verwalten. Startet stattdessen einen neuen Checkout (KAN-402: ohne Testphase,
@@ -343,7 +344,7 @@ export default function AboClient({
                               {istDowngrade(k) ? 'Auf dieses Paket wechseln' : 'Upgrade'}
                             </button>
                           )
-                        ) : hasCustomer ? (
+                        ) : selbstBuchbar ? (
                           brauchtBuchhaltungsWahl(k) ? (
                             wahl === k ? (
                               <div className="mt-3 space-y-1.5">
