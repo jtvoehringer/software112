@@ -8,7 +8,7 @@
 
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 const wurzel = new URL('../../', import.meta.url).pathname
@@ -41,9 +41,11 @@ describe('Marke Hohenstein Partner Solutions', () => {
       assert.doesNotMatch(s, /hohenstein-logo\.png/, d)
     }
   })
-  test('Fuß der Anwendung zeigt Textlogo und Satz aus lib/marke.ts', () => {
+  test('Fuß der Anwendung zeigt Logo aus CD 2.0 und Satz aus lib/marke.ts', () => {
     const a = quelle('src/components/layout/AppShell.tsx')
-    assert.match(a, /<HohensteinLogo \/>/)
+    assert.match(a, /src=\{MARKE_LOGO\}/)
+    assert.equal(m.MARKE_LOGO, '/logos/hohenstein-partner-farbe.svg')
+    assert.ok(existsSync(join(wurzel, 'public', m.MARKE_LOGO)), m.MARKE_LOGO)
     assert.match(a, /\{PRODUKT_VON\}/)
     for (const p of ['src/app/impressum/page.tsx', 'src/app/datenschutz/page.tsx', 'src/app/agb/page.tsx'])
       assert.match(quelle(p), /\{ANBIETER_VOLL\}/, p)

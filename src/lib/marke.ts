@@ -9,8 +9,8 @@
 /** Öffentliche Marke, z. B. im Fuß der Anwendung und als Absender von Hinweisen */
 export const MARKE = 'Hohenstein Partner Solutions'
 
-/** Wortmarke in Kleinschreibung wie im Logo (hohenstein / partner solutions) */
-export const MARKE_WORT = { oben: 'hohenstein', unten: 'partner solutions' } as const
+/** Logo aus Hohenstein Partner CD 2.0 (farbe, für helle Flächen) */
+export const MARKE_LOGO = '/logos/hohenstein-partner-farbe.svg'
 
 /** Rechtlicher Anbieter (Impressum, Datenschutz, AGB) – Stand Firmenbuch */
 export const ANBIETER = {
