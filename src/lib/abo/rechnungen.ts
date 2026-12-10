@@ -161,6 +161,25 @@ export function pdfAdresseOk(roh: unknown): string | null {
   return host === 'stripe.com' || host.endsWith('.stripe.com') ? u.href : null
 }
 
+/**
+ * Ziel einer Weiterleitung beim PDF-Abruf prüfen: wie pdfAdresseOk, dazu die Datei-Hosts, auf die Stripe das PDF
+ * ausliefert (Befund Testkauf im Live-Konto 10.12.2026: „unerwartete Weiterleitung“) – stripeusercontent.com und
+ * Amazon S3 (signierte Download-Adressen). Nur https, keine Zugangsdaten in der Adresse, keine IP-Adressen.
+ * Die Startadresse bleibt auf stripe.com beschränkt (pdfAdresseOk); nur Stripe selbst kann hierher weiterleiten.
+ */
+export function pdfWeiterleitungOk(roh: unknown): string | null {
+  const stripe = pdfAdresseOk(roh)
+  if (stripe) return stripe
+  if (typeof roh !== 'string' || !roh) return null
+  let u: URL
+  try { u = new URL(roh) } catch { return null }
+  if (u.protocol !== 'https:' || u.username || u.password) return null
+  const host = u.hostname.toLowerCase()
+  const erlaubt = host === 'stripeusercontent.com' || host.endsWith('.stripeusercontent.com')
+    || host === 's3.amazonaws.com' || /^[a-z0-9.-]+\.s3[.-]([a-z0-9-]+\.)?amazonaws\.com$/.test(host) || /^s3[.-][a-z0-9-]+\.amazonaws\.com$/.test(host)
+  return erlaubt ? u.href : null
+}
+
 /** Obergrenze für ein Rechnungs-PDF (Stripe-Rechnungen haben wenige hundert kB) und Zeitlimit je Abruf */
 export const PDF_MAX_BYTES = 10 * 1024 * 1024
 export const PDF_ZEITLIMIT_MS = 15_000
@@ -172,7 +191,7 @@ type AbrufFn = (adresse: string, init: { redirect: 'manual'; cache: 'no-store'; 
 
 /**
  * Rechnungs-PDF bei Stripe abholen. Weiterleitungen folgt der Server nur von Hand und nur zu Adressen, die
- * pdfAdresseOk bestehen (höchstens drei) – nie ungeprüft zu einer Adresse, die eine Antwort vorgibt. Mit Zeitlimit,
+ * pdfWeiterleitungOk bestehen (höchstens drei) – nie ungeprüft zu einer Adresse, die eine Antwort vorgibt. Mit Zeitlimit,
  * Größenbegrenzung und Prüfung, dass wirklich ein PDF kommt (keine HTML-Fehlerseite als PDF ausliefern).
  */
 export async function holeRechnungsPdf(start: string, abruf: AbrufFn, zeitlimitMs: number = PDF_ZEITLIMIT_MS): Promise<PdfAbruf> {
@@ -187,7 +206,13 @@ export async function holeRechnungsPdf(start: string, abruf: AbrufFn, zeitlimitM
     if (res.status >= 300 && res.status < 400) {
       const ziel = res.headers.get('location')
       let naechste: string | null = null
-      try { naechste = ziel ? pdfAdresseOk(new URL(ziel, adresse).href) : null } catch { naechste = null }
+      try { naechste = ziel ? pdfWeiterleitungOk(new URL(ziel, adresse).href) : null } catch { naechste = null }
+      if (!naechste) {
+        // nur der Host ins Log (die Adresse selbst ist ein geheimer Download-Link) – damit eine neue Stripe-Adresse auffällt
+        let zielHost = '(keine)'
+        try { if (ziel) zielHost = new URL(ziel, adresse).host } catch { zielHost = '(ungültig)' }
+        console.warn(`[Abo-Rechnungen] PDF-Weiterleitung nicht erlaubt: HTTP ${res.status} → ${zielHost}`)
+      }
       adresse = naechste
       continue
     }
