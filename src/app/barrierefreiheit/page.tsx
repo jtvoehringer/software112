@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { PRODUKT_VON } from '@/lib/marke'
 
 export const metadata: Metadata = {
   title: 'Barrierefreiheit',
@@ -55,7 +56,7 @@ export default function BarrierefreiheitSeite() {
             (Betreff „Barrierefreiheit“). Wir melden uns so rasch wie möglich.
           </p>
           <p className="text-s112-text-2">
-            software:112 ist ein Produkt von hohenstein consulting solutions · technischer Betrieb: IC&amp;P Consultants e.U.
+            {PRODUKT_VON} · technischer Betrieb: IC&amp;P Consultants e.U.
           </p>
         </section>
 
