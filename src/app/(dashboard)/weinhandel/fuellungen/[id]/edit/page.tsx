@@ -37,6 +37,7 @@ import { ladeBilder } from '@/lib/handel/datenblattLaden'
 import { schreibSperre } from '@/lib/auth/sperren'
 import { AktionsFehler } from '@/lib/fehler'
 import ZukunftsDatum from '@/components/ui/ZukunftsDatum'
+import VerpackungFelder from '@/components/wein/VerpackungFelder'
 import { AENDERUNG_GRUND_MAX, STORNO_GRUND_MIN } from '@/lib/storno/grund'
 
 export const metadata: Metadata = { title: 'Füllung bearbeiten' }
@@ -564,6 +565,9 @@ export default async function EditFuellungPage({
             </label>
             <input aria-label="Leergewicht der Flasche (g)" type="text" inputMode="decimal" name="leergewicht_g" defaultValue={f.leergewicht_g ?? ''} placeholder="z. B. 500" className={inputCls} />
           </div>
+          {/* KAN-492: Verpackung je Packstoff (ARA) */}
+          <VerpackungFelder inputCls={inputCls} labelCls={labelCls}
+            vorgabe={{ glas_g: f.glas_g, verschluss_material: f.verschluss_material, verschluss_g: f.verschluss_g, etikett_g: f.etikett_g }} />
           {(() => {
             const g = flaschenGewicht(f.flaschengroesse_ml, f.leergewicht_g)
             return g.bruttoKg === null ? null : (

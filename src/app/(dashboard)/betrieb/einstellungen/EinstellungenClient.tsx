@@ -14,6 +14,7 @@ import { PAKETE, preisText, istPaketKey } from '@/lib/pakete'
 import { bundeslandAusKundennummer } from '@/lib/tenant/kundennummer'
 import KontrastHinweis from '@/components/ui/KontrastHinweis'
 import { AbbrechenKnopf } from '@/components/navigation/Abbrechen'
+import { ARA_LIZENZEN, ARA_LIZENZ_NAME, grammText } from '@/lib/handel/verpackung'
 
 const BIO_STATUS_OPTS = [
   { value: 'konventionell', label: 'Konventionell' },
@@ -429,6 +430,26 @@ function BetriebTabOwn({ daten }: { daten: EigeneBetriebsdaten }) {
               <input aria-label="Flaschen je Karton (Export)" name="export_flaschen_je_karton" type="number" step="1" min="1" max="60" required
                 defaultValue={daten.export_flaschen_je_karton} className={inputCls()} style={{ maxWidth: '180px' }} />
               <p className="text-xs text-s112-muted mt-1">Vorschlag für neue Positionen im Exportauftrag; je Position änderbar.</p>
+            </div>
+            {/* KAN-492: Verpackungsmengen im Export (ARA) */}
+            <div>
+              <label className="block text-xs font-medium text-s112-text-2 mb-1" htmlFor="ara_lizenz">Verpackungslizenz (ARA)</label>
+              <select id="ara_lizenz" name="ara_lizenz" defaultValue={daten.ara_lizenz ?? ''} className={inputCls()}>
+                <option value="">– nicht angegeben –</option>
+                {ARA_LIZENZEN.map(l => <option key={l} value={l}>{ARA_LIZENZ_NAME[l]}</option>)}
+              </select>
+              <p className="text-xs text-s112-muted mt-1">Bestimmt, an wen die exportierten Verpackungsmengen gehen: Abzug in der eigenen ARA-Meldung oder Meldung an den Lieferanten.</p>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-s112-text-2 mb-1" htmlFor="karton_6_g">Gewicht 6er-Karton (g)</label>
+              <input id="karton_6_g" name="karton_6_g" type="text" inputMode="decimal" defaultValue={daten.karton_6_g === null ? '' : grammText(daten.karton_6_g)}
+                className={inputCls()} style={{ maxWidth: '180px' }} placeholder="z. B. 300" />
+              <p className="text-xs text-s112-muted mt-1">Leerer Karton samt Einlagen – für die exportierten Verpackungsmengen.</p>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-s112-text-2 mb-1" htmlFor="karton_12_g">Gewicht 12er-Karton (g)</label>
+              <input id="karton_12_g" name="karton_12_g" type="text" inputMode="decimal" defaultValue={daten.karton_12_g === null ? '' : grammText(daten.karton_12_g)}
+                className={inputCls()} style={{ maxWidth: '180px' }} placeholder="z. B. 520" />
             </div>
             {/* KAN-434: Nummern für die Ursprungserklärung auf der Exportrechnung */}
             <div>

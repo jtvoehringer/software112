@@ -198,7 +198,7 @@ DECLARE
     'duengemittel_lager_bewegungen=datum,duengemittel_id,einheit,menge,notizen,storniert_am,storno_grund,tenant_id,typ',   -- KAN-88: + Storno
     'ernte_parzellen=ernte_datum,grundstueck_id,jahrgang_id,klosterneuburger,lese_id,menge_hl,menge_kg,mostgewicht_einheit,notizen,oechsle,storniert_am,storno_grund,weingarten_id',
     'fuellung_chargen=anteil_liter,fuellung_id,notizen,tenant_id,weinausbau_id',
-    'fuellungen=aktiv,anbaugebiet,anzahl_flaschen,bestand_flaschen,bezeichnung,dac_antrag_id,datum,einstandspreis,erzeugnis,flaschengroesse_ml,herkunft_code,jahrgang,land_iso,leergewicht_g,menge_liter_gefuellt,mwst_pct,name,notizen,pruefnummer,qualitaet,rebsorte,storniert_am,storno_grund,tenant_id,vk_preis_brutto,weinart,weinausbau_id,zolltarifnummer,zusatzbezeichnung',   -- KAN-150 F1a: + dac_antrag_id; KAN-186: + erzeugnis, land_iso, weinart, zusatzbezeichnung; KAN-378: + Preise, MwSt., KN-Code (Grund im Protokoll)
+    'fuellungen=aktiv,anbaugebiet,anzahl_flaschen,bestand_flaschen,bezeichnung,dac_antrag_id,datum,einstandspreis,erzeugnis,etikett_g,flaschengroesse_ml,glas_g,herkunft_code,jahrgang,land_iso,leergewicht_g,menge_liter_gefuellt,mwst_pct,name,notizen,pruefnummer,qualitaet,rebsorte,storniert_am,storno_grund,tenant_id,verschluss_g,verschluss_material,vk_preis_brutto,weinart,weinausbau_id,zolltarifnummer,zusatzbezeichnung',   -- KAN-150 F1a: + dac_antrag_id; KAN-186: + erzeugnis, land_iso, weinart, zusatzbezeichnung; KAN-378: + Preise, MwSt., KN-Code (Grund im Protokoll)
     'psm_lager_bewegungen=datum,einheit,menge,notizen,psm_id,storniert_am,storno_grund,tenant_id,typ',   -- KAN-88: + Storno
     'keller_behandlungen=behaelter_id,datum,einheit,menge,notizen,pressung_id,storniert_am,storno_grund,tenant_id,typ_id,volumen_liter_ist,weinausbau_id',   -- KAN-481: pressung_id (Maßnahme an der Maische)
     'lesen=art,beginn,bezeichnung,ende,jahrgang_id,lfd_nr,notizen,tenant_id',
@@ -225,7 +225,7 @@ DECLARE
     'weinanalysen=alkohol_vol,analyse_datum,apfelsaeure_gl,dichte,extrakt_gl,flüchtige_saeure_gl,freie_so2_mgl,gesamt_so2_mgl,gesamtalkohol_vol,gesamtsaeure_gl,labor,milchsaeure_gl,notizen,ph_wert,probe_nr,restzucker_gl,storniert_am,storno_grund,tenant_id,weinausbau_id,weinsaeure_gl',
     'pruefnummernantraege=dac_antrag_id,formular_daten,storniert_am,storno_grund,tenant_id',
     'transportbescheinigungen=formular_daten,storniert_am,storno_grund,tenant_id,verkaufsposten_id',
-    'exportauftraege=aktiv,datum,destination_land,emcs_arc_nummer,emcs_datum,emcs_status,firma_id,kontakt_id,lieferdatum,notizen,status,storniert_am,storno_grund,tenant_id',
+    'exportauftraege=aktiv,ara_gemeldet_am,datum,destination_land,emcs_arc_nummer,emcs_datum,emcs_status,firma_id,kontakt_id,lieferdatum,notizen,status,storniert_am,storno_grund,tenant_id',
     -- KAN-167: Betriebsmittel (Stammdaten: aktiv; Lagerbuchungen: Mengen, Einkaufsdaten, Storno)
     'betriebsmittel=aktiv,name,notizen,tenant_id',
     'betriebsmittel_lager_bewegungen=betrag_netto,betriebsmittel_id,datum,einheit,lieferant_firma_id,menge,notizen,storniert_am,storno_grund,tenant_id,typ,ust_satz'];
