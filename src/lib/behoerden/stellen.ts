@@ -49,6 +49,7 @@ export const STELLE_JE_MELDUNG: Record<MeldungsId, Stelle> = {
   'dac-antraege': 'bundesamt',
   exportauftrag: 'zoll',
   'emcs-datenblatt': 'zoll',
+  begleitdokument: 'zoll',   // KAN-451: Begleitdokument nach VO (EU) 2018/273
   exportauftraege: 'zoll',
   'zusammenfassende-meldung': 'finanzamt',
   // Kellerbuch

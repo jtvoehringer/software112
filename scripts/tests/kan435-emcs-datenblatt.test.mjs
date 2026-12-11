@@ -114,13 +114,14 @@ describe('KAN-435 D1: Verdrahtung', () => {
     assert.match(r, /spalten: SPALTEN_EMCS_DATENBLATT,/)
     assert.match(quelle('src/lib/behoerden/uebersicht.ts'), /'\/weinexport\/\[id\]\/emcs-datenblatt': \{ pfad: '\/weinexport', label: 'Auftrag wählen' \},/)
   })
-  test('altes Begleitdokument-Muster: umbenannt, nicht mehr Standard, weiter wählbar und druckbar, ohne VO 436/2009', async () => {
+  test('altes Begleitdokument-Muster: umbenannt, nicht mehr Standard, druckbar, ohne VO 436/2009 – seit KAN-451 nicht mehr wählbar', async () => {
     const d = await import('../../src/lib/export/dokumente.ts')
     const alt = d.EXPORT_DOKUMENTE.find(x => x.art === 'v1v2')
-    assert.deepEqual(alt, { art: 'v1v2', label: 'Weinbegleitdokument (altes Muster)', druck: true, standard: false, waehlbar: true })
+    assert.deepEqual(alt, { art: 'v1v2', label: 'Weinbegleitdokument (altes Muster)', druck: true, standard: false, waehlbar: false })   // KAN-451 (Entscheidung 3A)
     assert.ok(!d.EXPORT_STANDARD_DOKUMENTE.includes('v1v2'))
-    assert.ok(d.EXPORT_WAEHLBARE_DOKUMENTE.includes('v1v2'))
-    assert.match(d.ALTES_MUSTER_HINWEIS, /entspricht nicht dem Weinbegleitdokument nach VO \(EU\) 2018\/273/)
+    assert.ok(!d.EXPORT_WAEHLBARE_DOKUMENTE.includes('v1v2'))
+    assert.ok(d.EXPORT_DOKUMENT_ARTEN.includes('v1v2'), 'bestehende Einträge bleiben sichtbar')
+    assert.match(d.ALTES_MUSTER_HINWEIS, /entspricht nicht dem Begleitdokument nach VO \(EU\) 2018\/273/)
     const r = quelle('src/app/api/weinexport/[id]/dokument/[art]/route.ts')
     assert.doesNotMatch(r, /436\/2009|V1\/V2 –|SIMPLIFIED ACCOMPANYING/)
     // der Hinweis steht nur am Bildschirm (.hinweis-leiste ist im Druck ausgeblendet) und läuft über escHtml

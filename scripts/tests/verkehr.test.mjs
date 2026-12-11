@@ -548,7 +548,7 @@ describe('exportauftrag / exportauftraege', () => {
 describe('Katalog und Register „verkehr“', () => {
   test('Register deckt genau den Katalog ab, Zugriff und Modul wie die Seiten', () => {
     assert.deepEqual(Object.keys(MELDUNGEN_VERKEHR).sort(), Object.keys(KATALOG_VERKEHR).sort())
-    assert.deepEqual(Object.keys(KATALOG_VERKEHR).sort(), ['dac-antraege', 'emcs-datenblatt', 'exportauftraege', 'exportauftrag', 'pruefnummernantrag', 'transportbescheinigung', 'transportbescheinigungen', 'zusammenfassende-meldung'])   // KAN-439: + Zusammenfassende Meldung
+    assert.deepEqual(Object.keys(KATALOG_VERKEHR).sort(), ['begleitdokument', 'dac-antraege', 'emcs-datenblatt', 'exportauftraege', 'exportauftrag', 'pruefnummernantrag', 'transportbescheinigung', 'transportbescheinigungen', 'zusammenfassende-meldung'])   // KAN-439: + Zusammenfassende Meldung
     for (const m of Object.values(MELDUNGEN_VERKEHR)) {
       assert.equal(m.gruppe, 'verkehr')
       assert.equal(m.zugriff, 'mitglied')

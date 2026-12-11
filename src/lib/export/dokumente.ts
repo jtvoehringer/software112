@@ -24,10 +24,12 @@ export type ExportDokument = {
 
 /** Reihenfolge = Reihenfolge in Checkliste, Auswahl und CSV der Auftragsliste. dokument_art ist varchar(30). */
 export const EXPORT_DOKUMENTE: readonly ExportDokument[] = [
-  // KAN-435 D1 (Entscheidung 3A): Das Muster beruht auf der aufgehobenen VO (EG) 436/2009. Bis das Begleitdokument nach
-  // VO (EU) 2018/273 gebaut ist (wartet auf Auskünfte von Zollamt und BKI), bleibt es druckbar, aber gekennzeichnet und
-  // nicht mehr Standard bei neuen Aufträgen. Die Art heißt in der Datenbank weiter „v1v2“.
-  { art: 'v1v2', label: 'Weinbegleitdokument (altes Muster)', druck: true, standard: false, waehlbar: true },
+  // KAN-451 Teil B (Entscheidung 3A, 11.12.2026): Begleitdokument nach VO (EU) 2018/273 – eigene Seite mit Druck und CSV
+  // (druckPfad über dokumentDruckPfad). Kein Standard: Es gilt nur in bestimmten Fällen und ohne MVV-Code bzw. ARC nur
+  // als Entwurf. Das alte Muster (aufgehobene VO (EG) 436/2009, in der Datenbank weiter „v1v2“) ist an neuen Aufträgen
+  // nicht mehr wählbar; an bestehenden bleibt es sichtbar und druckbar.
+  { art: 'begleitdokument', label: 'Begleitdokument (VO (EU) 2018/273)', druck: true, standard: false, waehlbar: true },
+  { art: 'v1v2', label: 'Weinbegleitdokument (altes Muster)', druck: true, standard: false, waehlbar: false },
   { art: 'eur1', label: 'EUR.1 Ursprungszeugnis', druck: true, standard: true, waehlbar: true },
   { art: 'cmr', label: 'CMR Frachtbrief', druck: true, standard: false, waehlbar: true },
   { art: 'certificate_of_origin', label: 'Certificate of Origin', druck: true, standard: false, waehlbar: true },
@@ -47,11 +49,19 @@ export const EXPORT_STANDARD_DOKUMENTE: readonly string[] = EXPORT_DOKUMENTE.fil
 export const EXPORT_WAEHLBARE_DOKUMENTE: readonly string[] = EXPORT_DOKUMENTE.filter(d => d.waehlbar).map(d => d.art)
 
 /** Bildschirmhinweis am alten Begleitdokument-Muster (Checkliste und Druckansicht; nicht im Druck) */
-export const ALTES_MUSTER_HINWEIS = 'Altes Muster: Dieses Dokument entspricht nicht dem Weinbegleitdokument nach VO (EU) 2018/273 und wird ersetzt. Vor der Verwendung bitte mit Zollamt bzw. Bundeskellereiinspektion klären, welches Begleitdokument für die Sendung gilt.'
+export const ALTES_MUSTER_HINWEIS = 'Altes Muster: Dieses Dokument entspricht nicht dem Begleitdokument nach VO (EU) 2018/273. Verwende stattdessen „Begleitdokument (VO (EU) 2018/273)“ unter „Weiteres Dokument“.'
+
+/** Hinweis in der Checkliste am neuen Begleitdokument (KAN-451) */
+export const BEGLEITDOKUMENT_HINWEIS = 'Gültig nur mit MVV-Code bzw. ARC – ohne Bezugsnummer trägt der Druck den Vermerk „Entwurf“. Welches Begleitdokument für die Sendung gilt, klärst du mit Zollamt bzw. Bundeskellereiinspektion.'
 
 /** Hinweis, der in der Checkliste unter dem Dokument steht (null = keiner) */
 export function dokumentHinweis(art: unknown): string | null {
-  return art === 'v1v2' ? ALTES_MUSTER_HINWEIS : null
+  return art === 'v1v2' ? ALTES_MUSTER_HINWEIS : art === 'begleitdokument' ? BEGLEITDOKUMENT_HINWEIS : null
+}
+
+/** Adresse der Druckansicht: das Begleitdokument hat eine eigene Seite (Druck und CSV), alle anderen die Dokument-Route */
+export function dokumentDruckPfad(auftragId: string, art: string): string {
+  return art === 'begleitdokument' ? `/weinexport/${auftragId}/begleitdokument` : `/api/weinexport/${auftragId}/dokument/${art}`
 }
 
 export function hatDruckansicht(art: unknown): boolean {

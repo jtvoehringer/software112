@@ -35,7 +35,7 @@ describe('KAN-471: Zuordnung Meldung → Stelle', nurMitHooks, () => {
     assert.deepEqual(je('bio'), ['cu-bilanz', 'cu-bilanz-behandlungen', 'rueckverfolgung-weingarten'])
     assert.deepEqual(je('pflanzenschutz'), ['psm-aufzeichnung', 'psm-mittelverbrauch', 'psm-uebermittlung'])
     assert.deepEqual(je('finanzamt'), ['anlagenverzeichnis', 'belegverzeichnis', 'ea-journal', 'kassabuch', 'rechnungsausgangsjournal', 'uva', 'zusammenfassende-meldung'])
-    assert.deepEqual(je('zoll'), ['emcs-datenblatt', 'exportauftraege', 'exportauftrag'])
+    assert.deepEqual(je('zoll'), ['begleitdokument', 'emcs-datenblatt', 'exportauftraege', 'exportauftrag'])
     assert.deepEqual(je('svs'), ['svs-einheitswerte'])
     for (const id of ['erntemeldung', 'lesedaten', 'bestandsmeldung', 'bsm', 'bki-traubenverkauf', 'transportbescheinigungen', 'weinbuch', 'gebindeverzeichnis', 'bki-lagerstand', 'aenderungsprotokoll']) {
       assert.equal(stelleVon(id), 'bki', id)
