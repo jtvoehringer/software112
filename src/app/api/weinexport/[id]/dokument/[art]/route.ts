@@ -12,7 +12,7 @@ import { modulKonflikt } from '@/lib/auth/modul'
 import { kgText, sendungsGewicht } from '@/lib/export/gewicht'   // KAN-414: Netto-/Bruttogewicht aus Füllung und Verpackung
 import { eurText, gesamtWert, positionsWert } from '@/lib/export/exportWerte'   // Sweep 77: kaufmännisch, Gesamt = Σ Zeilen
 import { ladeExportauftrag } from '@/lib/behoerden/exportauftrag'   // KAN-433: abgeleitete Angaben je Position (KAN-432)
-import { ALTES_MUSTER_HINWEIS, MUSTERSENDUNG_VERMERK, farbeGroesse, kartonAufschluesselung, kartonNummern, kartonText, kartonsGesamt, warenbeschreibung, zahlDe } from '@/lib/export/dokumente'
+import { ALTES_MUSTER_HINWEIS, MUSTERSENDUNG_VERMERK, dokumentDruckPfad, farbeGroesse, kartonAufschluesselung, kartonNummern, kartonText, kartonsGesamt, warenbeschreibung, zahlDe } from '@/lib/export/dokumente'
 import { fehlerText } from '@/lib/fehler'
 import { lieferfall } from '@/lib/export/grunddaten'
 import { PROFORMA_VERMERK, befreiung, rechnungsSumme, ursprungserklaerung } from '@/lib/export/rechnungTexte'   // KAN-434
@@ -65,7 +65,7 @@ function header(betrieb: R) {
 }
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string; art: string }> }
 ) {
   const zweiFaktor = await pruefeZweiFaktor()
@@ -149,6 +149,10 @@ export async function GET(
   let html = ''
 
   switch (art) {
+    // ── Begleitdokument nach VO (EU) 2018/273 (KAN-451): eigene Seite – Druck und CSV aus einer Ladefunktion ──
+    case 'begleitdokument':
+      return NextResponse.redirect(new URL(dokumentDruckPfad(String(a.id), art), req.url), 307)
+
     // ── Weinbegleitdokument, altes Muster (KAN-435 D1: ohne Verweis auf die aufgehobene Verordnung, mit Bildschirmhinweis) ──
     case 'v1v2':
       html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Weinbegleitdokument – ${e(a.referenz)}</title>${css()}</head><body>${druckleiste()}

@@ -60,7 +60,7 @@ describe('KAN-455: Lesebereich je Behördenmeldung', () => {
   })
   test('Vertrieb: Weinverkehr und Lager – nicht Buchhaltung, Kellerbuch, Ernte, Pflanzenschutz', () => {
     assert.deepEqual(KATALOG.filter(e => darf('vertrieb', e.id)).map(e => e.id).sort(),
-      ['emcs-datenblatt', 'exportauftraege', 'exportauftrag', 'transportbescheinigung', 'transportbescheinigungen'])
+      ['begleitdokument', 'emcs-datenblatt', 'exportauftraege', 'exportauftrag', 'transportbescheinigung', 'transportbescheinigungen'])
     // Entscheidung Jörgen 19.11.2026: die Zusammenfassende Meldung (Finanzamt) gehört zur Buchhaltung
     for (const id of ['zusammenfassende-meldung', 'uva', 'rechnungsausgangsjournal', 'kassabuch', 'weinbuch', 'bki-verkauf', 'bsm', 'erntemeldung', 'psm-aufzeichnung', 'aenderungsprotokoll']) {
       assert.equal(darf('vertrieb', id), false, id)

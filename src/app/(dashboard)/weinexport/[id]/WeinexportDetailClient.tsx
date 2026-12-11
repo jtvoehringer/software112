@@ -18,7 +18,7 @@ import {
   importeurName, type ExportPositionZeile, type ExportauftragErgebnis,
 } from '@/lib/behoerden/exportauftrag'
 import { farbeLabel } from '@/lib/export/grunddaten'
-import { EXPORT_DOKUMENTE, dokumentHinweis, hatDruckansicht } from '@/lib/export/dokumente'
+import { EXPORT_DOKUMENTE, dokumentDruckPfad, dokumentHinweis, hatDruckansicht } from '@/lib/export/dokumente'
 type R = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 
 const STATUS_COLOR: Record<string,string> = {
@@ -359,7 +359,7 @@ export default function WeinexportDetailClient({ auftrag, zeilen, gesamtEur, dok
                     <p className="text-xs font-medium text-s112-text truncate">
                       {DOK_LABEL[dok.dokument_art] ?? dok.dokument_art}
                     </p>
-                    {/* KAN-435 D1: das alte Begleitdokument-Muster ist gekennzeichnet, bis das neue Dokument gebaut ist */}
+                    {/* KAN-435 D1 / KAN-451: Hinweis am alten Muster und am Begleitdokument nach VO (EU) 2018/273 */}
                     {dokumentHinweis(dok.dokument_art) && <p className="text-[11px] text-s112-warn-fg mt-0.5">{dokumentHinweis(dok.dokument_art)}</p>}
                     <select value={dok.status}
                       onChange={e => updateDokStatus(dok.id, e.target.value)}
@@ -368,7 +368,7 @@ export default function WeinexportDetailClient({ auftrag, zeilen, gesamtEur, dok
                     </select>
                   </div>
                   {hatDruckansicht(dok.dokument_art) && (
-                    <a href={`/api/weinexport/${auftrag.id}/dokument/${dok.dokument_art}`}
+                    <a href={dokumentDruckPfad(auftrag.id, dok.dokument_art)}
                       target="_blank" rel="noopener noreferrer"
                       title="Druckansicht öffnen (im Browser drucken oder als PDF speichern)"
                       className="mt-5 text-[11px] text-s112-blue-700 border border-s112-teal/30 px-2 py-1 rounded-sm hover:bg-s112-teal/5 shrink-0">

@@ -63,6 +63,16 @@ export const KATALOG_VERKEHR = katalogGruppe('verkehr', {
     druckPfad: '/weinexport/[id]/emcs-datenblatt',
     beschreibung: 'Je Position Produktcode (Vorschlag), KN-Code, Liter, % vol, Gewichte und Packstücke samt Versender, Empfänger und Verkehrszweig – zum Erfassen in EMCS (kein amtliches Dokument, keine elektronische Übermittlung).',
   },
+  // KAN-451 Teil B: Angaben nach Anhang V Abschnitt A – gültig nur mit MVV-Code bzw. ARC, sonst als Entwurf gekennzeichnet
+  begleitdokument: {
+    titel: 'Weinexport – Begleitdokument (VO (EU) 2018/273)',
+    behoerde: 'Zoll (weinrechtliches Begleitdokument)',
+    zugriff: 'mitglied',
+    modul: 'modul_export',
+    rechtsgrundlage: 'Art. 10 und Anhang V Delegierte Verordnung (EU) 2018/273',
+    druckPfad: '/weinexport/[id]/begleitdokument',
+    beschreibung: 'Je Position KN-Code, Bezeichnung, Jahrgang, Rebsorte, Prüfnummer, % vol, Behältnisse, Liter, Packstücke und Weinbauzone samt Bezugsnummer (MVV-Code bzw. ARC), Versender, Empfänger, Transportmittel, Beginn der Beförderung und Vermerken. Ohne Bezugsnummer ein Entwurf, kein gültiges Begleitdokument.',
+  },
   // KAN-439: Rechnungen aus dem Exportauftrag mit innergemeinschaftlicher Lieferung, je UID des Erwerbers
   'zusammenfassende-meldung': {
     titel: 'Zusammenfassende Meldung (innergemeinschaftliche Lieferungen)',

@@ -134,9 +134,12 @@ describe('KAN-461: WooCommerce-Client – Produkte lesen, SKU schreiben (Attrapp
     assert.deepEqual(JSON.parse(rufe[0].init.body), { sku: 'S112-L-1' })
     assert.equal(rufe[0].init.headers['Content-Type'], 'application/json')
     const fall = async antwort => (await wooSkuSchreiben(zugang, 42, 'S112-L-1', { aufloesen, fetch: async () => antwort })).art
-    assert.equal(await fall(json(401, { code: 'woocommerce_rest_cannot_edit' })), 'schreibrecht')
+    // Antworten des echten Shops (Abnahme KAN-464, WooCommerce 11.3.2): Schlüssel nur mit Leserecht → 401
+    // authentication_error; ungültiger Schlüssel → 401 cannot_edit (nicht angemeldet); fehlendes Benutzerrecht → 403
+    assert.equal(await fall(json(401, { code: 'woocommerce_rest_authentication_error', message: 'The API key provided does not have write permissions.', data: { status: 401 } })), 'schreibrecht')
+    assert.equal(await fall(json(401, { code: 'woocommerce_rest_cannot_edit', message: 'Sorry, you are not allowed to edit this resource.', data: { status: 401 } })), 'schluessel')
     assert.equal(await fall(json(403, { code: 'woocommerce_rest_cannot_edit' })), 'schreibrecht')
-    assert.equal(await fall(json(401, { code: 'woocommerce_rest_authentication_error' })), 'schluessel')
+    assert.equal(await fall(json(400, { code: 'woocommerce_rest_cannot_create' })), 'schreibrecht')
     assert.equal(await fall(json(400, { code: 'product_invalid_sku' })), 'sku_vergeben')
     assert.equal(await fall(json(404, { code: 'woocommerce_rest_product_invalid_id' })), 'produkt_fehlt')
     assert.equal(await fall(json(200, { id: 42, sku: '' })), 'antwort')
@@ -147,6 +150,8 @@ describe('KAN-461: WooCommerce-Client – Produkte lesen, SKU schreiben (Attrapp
     assert.deepEqual(r.daten, { id: 42, name: 'Rot 2023', sku: 'ALT-1', status: 'publish', typ: 'simple' })
     assert.equal((await wooProduktLesen(zugang, 42, { aufloesen, fetch: async () => json(404, { code: 'x' }) })).art, 'produkt_fehlt')
     assert.equal((await wooProduktLesen(zugang, 42, { aufloesen, fetch: async () => json(200, { id: 43, name: 'x' }) })).art, 'produkt_fehlt')
+    // Papierkorb (Abnahme KAN-464): der Einzelabruf liefert das Produkt mit Status „trash“ – gilt als nicht mehr vorhanden
+    assert.equal((await wooProduktLesen(zugang, 42, { aufloesen, fetch: async () => json(200, { id: 42, name: 'Rot 2023', sku: '', status: 'trash', type: 'simple' }) })).art, 'produkt_fehlt')
   })
 })
 
