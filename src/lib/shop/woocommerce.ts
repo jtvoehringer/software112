@@ -84,7 +84,12 @@ async function wooAufruf(z: WooZugang, pfad: string, umgebung: WooUmgebung, schr
     // WooCommerce meldet Schreibfehler mit { code, message }: fehlendes Schreibrecht, vergebene SKU, gelöschtes Produkt
     let code = ''
     try { code = String(((await res.json()) as { code?: unknown } | null)?.code ?? '') } catch { /* kein JSON */ }
-    if (res.status === 401 || res.status === 403 || /cannot_edit|cannot_create/.test(code)) return fehler(res.status === 401 && !/cannot_/.test(code) ? 'schluessel' : 'schreibrecht')
+    // Am echten Shop gemessen (KAN-464, WooCommerce 11.3): Ein Schlüssel nur mit Leserecht bekommt beim Schreiben 401 mit
+    // `woocommerce_rest_authentication_error`; ein ungültiger Schlüssel gilt als nicht angemeldet und bekommt 401 mit
+    // `woocommerce_rest_cannot_edit`; 403 heißt: angemeldet, aber dem Benutzer des Schlüssels fehlt das Recht.
+    if (res.status === 403 || (res.status === 401 && /authentication_error/.test(code))) return fehler('schreibrecht')
+    if (res.status === 401) return fehler('schluessel')
+    if (/cannot_edit|cannot_create/.test(code)) return fehler('schreibrecht')
     if (/invalid_sku|sku_already|duplicate/.test(code)) return fehler('sku_vergeben')
     if (res.status === 404 || /invalid_id/.test(code)) return fehler('produkt_fehlt')
     return fehler('antwort', `(HTTP ${res.status})`)
@@ -169,7 +174,9 @@ export async function wooProduktLesen(z: WooZugang, produktId: number, umgebung:
   const r = await wooAufruf(z, `/products/${produktId}?_fields=id,name,sku,status,type`, umgebung)
   if (!r.ok) return r.art === 'kein_woocommerce' ? fehler('produkt_fehlt') : r
   const p = alsProdukt(r.daten.json)
-  return p && p.id === produktId ? { ok: true, daten: p } : fehler('produkt_fehlt')
+  // Ein Produkt im Papierkorb liefert der Shop im Einzelabruf weiter (Status „trash“) und nimmt auch Schreibzugriffe an,
+  // in der Produktliste fehlt es aber (Abnahme KAN-464) – für software:112 gibt es das Produkt dann nicht mehr.
+  return p && p.id === produktId && p.status !== 'trash' ? { ok: true, daten: p } : fehler('produkt_fehlt')
 }
 
 // ── Weindaten schreiben (KAN-462) ────────────────────────────────────────────────────────────────────────────────────
