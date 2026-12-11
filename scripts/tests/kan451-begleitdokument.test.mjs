@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  BEHANDLUNGSCODES, ENTWURF_VERMERK, KLEINERZEUGER_VERMERK, ausfuhrvermerk, begleitdokumentFehlt, bezugsnummer, istEntwurf,
+  BEHANDLUNGSCODES, ENTWURF_VERMERK, KLEINERZEUGER_VERMERK, ausfuhrvermerk, begleitdokumentFehlt, bezugsnummer, hinweiseZusammen, istEntwurf,
   kleinerzeugerVermerk, knText, transportmittel, weinbauzone,
 } from '../../src/lib/export/begleitdokument.ts'
 import {
@@ -182,5 +182,15 @@ describe('KAN-451: Dokumentart und Verdrahtung (Entscheidung 3A)', () => {
     const f = quelle('src/app/(dashboard)/hilfe/faq/page.tsx')
     assert.match(f, /Warum steht auf meinem Begleitdokument „Entwurf“\?/)
     assert.match(f, /Wann druckt das Begleitdokument den Vermerk „Kleiner Weinerzeuger“\?/)
+  })
+})
+
+describe('KAN-451: Hinweisliste ohne doppelte Lücke', () => {
+  test('Versanddatum steht nur einmal, der genauere Hinweis des Dokuments bleibt', () => {
+    const f = hinweiseZusammen(['Versanddatum (Beginn der Beförderung) fehlt.'], ['Versanddatum fehlt.', 'EORI-Nummer fehlt.'])
+    assert.deepEqual(f, ['Versanddatum (Beginn der Beförderung) fehlt.', 'EORI-Nummer fehlt.'])
+  })
+  test('ohne Hinweis des Dokuments bleibt der des Auftrags, gleiche Texte nur einmal', () => {
+    assert.deepEqual(hinweiseZusammen(['A fehlt.'], ['Versanddatum fehlt.', 'A fehlt.']), ['A fehlt.', 'Versanddatum fehlt.'])
   })
 })

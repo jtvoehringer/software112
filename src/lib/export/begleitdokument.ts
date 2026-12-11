@@ -142,3 +142,14 @@ export function begleitdokumentFehlt(e: BegleitdokumentPruefung): string[] {
   aus.push('Kategorie des Weinbauerzeugnisses und Behandlungscode je Position von Hand eintragen – software:112 leitet sie nicht ab.')
   return aus
 }
+
+/**
+ * Hinweisliste des Dokuments und des Auftrags zusammenführen: Nennt das Dokument eine Angabe schon genauer
+ * (Versanddatum mit „Beginn der Beförderung“), entfällt der allgemeine Hinweis des Auftrags – sonst steht
+ * dieselbe Lücke zweimal in der Liste (Befund Vorschau 11.12.2026).
+ */
+export function hinweiseZusammen(dokument: string[], auftrag: string[]): string[] {
+  const hatVersanddatum = dokument.some(t => /^Versanddatum\b/.test(t))
+  const rest = auftrag.filter(t => !(hatVersanddatum && /^Versanddatum fehlt/.test(t)))
+  return [...new Set([...dokument, ...rest])]
+}

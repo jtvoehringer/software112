@@ -12,7 +12,7 @@ import { ladeExportauftrag, importeurName, type ExportPositionZeile } from './ex
 import { textOderNull, type R } from './verkehr-hilfen'
 import { vstVerfahrenLabel } from '../export/verbrauchsteuer'
 import {
-  ENTWURF_VERMERK, ausfuhrvermerk, begleitdokumentFehlt, bezugsnummer, kleinerzeugerVermerk, knText, transportmittel, weinbauzone,
+  ENTWURF_VERMERK, ausfuhrvermerk, begleitdokumentFehlt, hinweiseZusammen, bezugsnummer, kleinerzeugerVermerk, knText, transportmittel, weinbauzone,
 } from '../export/begleitdokument'
 
 export type BegleitdokumentKopf = {
@@ -185,15 +185,15 @@ export async function ladeBegleitdokument(supabase: Client, tenantId: string, p:
   const gebiet = erg.grunddaten.lieferfall.gebiet
   const kopf = begleitdokumentKopf(a, (betriebRes.data ?? {}) as R, (empfaengerRes.data ?? null) as R | null, gebiet)
   const zeilen = begleitdokumentZeilen(kopf, erg.zeilen)
-  const fehlt = [
-    ...begleitdokumentFehlt({
+  const fehlt = hinweiseZusammen(
+    begleitdokumentFehlt({
       mvv_code: a.mvv_code, emcs_arc_nummer: a.emcs_arc_nummer, versanddatum: a.versanddatum, transport_art: a.transport_art,
       gebiet, ausfuhr_mrn: a.ausfuhr_mrn, ausfuhr_anmeldung_datum: a.ausfuhr_anmeldung_datum,
       versenderName: kopf.versenderName, versenderAnschrift: kopf.versenderAnschrift,
       empfaengerName: kopf.empfaengerName, empfaengerAnschrift: kopf.empfaengerAnschrift,
     }),
-    ...erg.grunddaten.hinweise.map(h => h.text),
-  ]
+    erg.grunddaten.hinweise.map(h => h.text),
+  )
   zeilen.forEach(z => { if (!z.weinbauzone) fehlt.push(`Pos. ${z.position}: Weinbauzone von Hand eintragen (Ursprungsland ist nicht Österreich).`) })
   const summen = erg.grunddaten.summen
   return {
