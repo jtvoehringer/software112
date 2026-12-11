@@ -9,6 +9,7 @@ import { ladeExportauftrag, ladeExportauftraege, SPALTEN_EXPORTAUFTRAG, SPALTEN_
 import { ladeZm, SPALTEN_ZM } from '../zm'
 import { ladeEmcsDatenblatt, SPALTEN_EMCS_DATENBLATT } from '../emcsDatenblatt'
 import { ladeBegleitdokument, SPALTEN_BEGLEITDOKUMENT } from '../begleitdokument'
+import { ladeAraVerpackung, SPALTEN_ARA_VERPACKUNG } from '../araVerpackung'
 import { jahrAus } from '../buchhaltung-gemeinsam'
 import { uvaZeitraumAus } from '../uva'
 import { istParameterFehler } from '../typen'
@@ -134,6 +135,23 @@ export const MELDUNGEN_VERKEHR = {
     laden: (ctx, p) => ladeZm(ctx.supabase, ctx.tenantId, p),
     spalten: SPALTEN_ZM,
     dateiteile: (p, betrieb) => ['Zusammenfassende-Meldung', betrieb.betriebsnummer, p.zeitraum ? `${p.jahr}-${p.zeitraum}` : p.jahr],
+  }),
+
+  // KAN-492: ?von=JJJJ-MM-TT&bis=JJJJ-MM-TT, optional &nur=offen (nur noch nicht gemeldete Aufträge)
+  'ara-verpackung': definiereMeldung(KATALOG_VERKEHR['ara-verpackung'], {
+    parameter: sp => {
+      const von = (sp.get('von') ?? '').trim()
+      const bis = (sp.get('bis') ?? '').trim()
+      if (!istDatum(von) || !istDatum(bis)) return parameterFehler('Zeitraum fehlt oder ist ungültig (Parameter von und bis im Format JJJJ-MM-TT).')
+      if (von > bis) return parameterFehler('Der Zeitraum ist ungültig: „von“ liegt nach „bis“.')
+      return { von, bis, nurOffen: sp.get('nur') === 'offen' }
+    },
+    laden: async (ctx, p) => {
+      const r = await ladeAraVerpackung(ctx.supabase, ctx.tenantId, p)
+      return { zeilen: r.zeilen, warnungen: r.warnungen }
+    },
+    spalten: SPALTEN_ARA_VERPACKUNG,
+    dateiteile: (p, betrieb) => ['ARA-Verpackung-Export', betrieb.betriebsnummer, `${p.von}_bis_${p.bis}`, p.nurOffen ? 'offen' : null],
   }),
 
   exportauftraege: definiereMeldung(KATALOG_VERKEHR.exportauftraege, {

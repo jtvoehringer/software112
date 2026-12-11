@@ -85,6 +85,16 @@ export const KATALOG_VERKEHR = katalogGruppe('verkehr', {
     bereich: 'ea',   // KAN-455 (Entscheidung Jörgen 19.11.2026): Meldung an das Finanzamt – Buchhaltung, nicht „Vertrieb“
     beschreibung: 'Je UID des Erwerbers die Summe der steuerfreien innergemeinschaftlichen Lieferungen im Meldezeitraum – zur Eingabe in FinanzOnline (keine elektronische Übermittlung).',
   },
+  // KAN-492: Beilage zur Rückverrechnung der ARA-Lizenzentgelte – kg je Packstoff je Exportauftrag mit Nachweis
+  'ara-verpackung': {
+    titel: 'ARA – exportierte Verpackungsmengen',
+    behoerde: 'Altstoff Recycling Austria (ARA) bzw. Lieferant der Verpackung',
+    zugriff: 'mitglied',
+    modul: 'modul_export',
+    rechtsgrundlage: 'Verpackungsverordnung 2014 (Rückerstattung für exportierte Verpackungen)',
+    druckPfad: '/weinexport/ara-verpackung',
+    beschreibung: 'Je Exportauftrag mit Ausfuhr- bzw. Gelangensnachweis die exportierte Verpackung in kg je Packstoff (Glas, Karton, Kork, Aluminium, Kunststoff, Papier), Flaschen, Kartons, Richtwert nach ARA-Tarif und der Vermerk „gemeldet am“ – für einen frei wählbaren Zeitraum.',
+  },
   exportauftraege: {
     titel: 'Weinexport – Aufträge mit Dokument- und EMCS-Status',
     behoerde: 'Zoll (EMCS-AT)',
