@@ -29,6 +29,7 @@ import { istMostgewichtEinheit } from '@/lib/wein/mostgewicht'
 import { dbFehlerText } from '@/lib/fehler'
 import { ganzzahlAus } from '@/lib/format'
 import { vstNummerBereinigt, vstNummerFehler } from '@/lib/export/verbrauchsteuer'
+import { istAraLizenz, kartonGewichtLesen } from '@/lib/handel/verpackung'
 
 async function requireOwnTenant(): Promise<{ tenantId: string } | { error: string }> {
   const membership = await getCurrentMembership()
@@ -132,6 +133,13 @@ export async function saveBetriebOwn(formData: FormData) {
   // KAN-435 D2: Verbrauchsteuernummer des Betriebs (Grenzen wie der CHECK in der DB)
   const vstFehler = vstNummerFehler(formData.get('betrieb_verbrauchsteuernr'), 'des Betriebs')
   if (vstFehler) return { error: vstFehler }
+  // KAN-492: Verpackungslizenz und Kartongewichte (Grenzen wie die CHECKs in der DB); leer = nicht angegeben
+  const araLizenzRoh = String(formData.get('ara_lizenz') ?? '')
+  if (araLizenzRoh && !istAraLizenz(araLizenzRoh)) return { error: 'Bitte eine gültige Angabe zur Verpackungslizenz wählen.' }
+  const karton6 = kartonGewichtLesen(formData.get('karton_6_g'), 'Das Gewicht des 6er-Kartons')
+  if (karton6.fehler !== null) return { error: karton6.fehler }
+  const karton12 = kartonGewichtLesen(formData.get('karton_12_g'), 'Das Gewicht des 12er-Kartons')
+  if (karton12.fehler !== null) return { error: karton12.fehler }
   const admin = createSupabaseAdminClient()
   // Weinbau-Betriebsnummer – nur Ziffern, Leerzeichen werden entfernt; Pflicht nur für Weinproduzenten (KAN-261,
   // Betriebsart pflegt die Mandantenverwaltung)
@@ -161,6 +169,10 @@ export async function saveBetriebOwn(formData: FormData) {
       betrieb_verbrauchsteuernr: vstNummerBereinigt(formData.get('betrieb_verbrauchsteuernr')) || null,
       kleiner_weinerzeuger:      formData.get('kleiner_weinerzeuger') === 'on',
       export_flaschen_je_karton: Math.min(60, Math.max(1, ganzzahlAus(formData.get('export_flaschen_je_karton')) ?? 6)),
+      // KAN-492: Verpackungsmengen im Export (ARA)
+      ara_lizenz:                araLizenzRoh || null,
+      karton_6_g:                karton6.wert,
+      karton_12_g:               karton12.wert,
       betrieb_betriebsnummer:    betriebsnummer.wert,
       betrieb_rechtsform:        rechtsform.wert,
       betrieb_vorname:           ((formData.get('betrieb_vorname') as string | null) ?? '').trim() || null,

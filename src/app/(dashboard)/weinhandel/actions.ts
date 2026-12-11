@@ -14,7 +14,7 @@ import { pruefeSeitenBetrieb } from '@/lib/auth/seitenBetrieb'
 import { pruefeSchreibzugriff } from '@/lib/auth/sperren'
 import { aenderungGrundFehler, stornoGrundFehler } from '@/lib/storno/grund'
 import { AktionsFehler, dbFehlerText } from '@/lib/fehler'
-import { dezimal, zahlAus, fmtNum } from '@/lib/format'
+import { dezimal, zahlAus, zahlWert, fmtNum } from '@/lib/format'
 import { folgebuchungenDerFuellung, folgebuchungenFuellungText, heuteOrtsdatum, datumDe } from './fuellungen/folgebuchungen'
 import { BEWEGUNGSARTEN, istBewegungsart } from './fuellungen/bewegungsarten'
 import { spaetereMengenbewegungen } from '@/lib/kellerbuch/storno'
@@ -23,6 +23,7 @@ import { KORREKTUR_NACH_OBEN_HINWEIS } from '@/lib/kellerbuch/hinweise'
 import { ladePruefnummerDaten, pruefnummerBeiChargenzuordnung, pruefnummerFuerFuellung } from '@/lib/kellerbuch/pruefnummerLaden'
 import { ersatzPruefnummer, fuellungDatumText, fuellungDatumVerletzung, pnTag, pruefnummerAusAntrag } from '@/lib/kellerbuch/pruefnummer'
 import { leergewichtFehler } from '@/lib/handel/leergewicht'
+import { verpackungLesen } from '@/lib/handel/verpackung'
 import { freezeSperreAus, sperrMeldung } from '@/lib/freeze/sperre'
 import { merkmaleAusCharge } from '@/lib/wein/fuellungMerkmale'
 import { wienHeute } from '@/lib/csv'
@@ -185,6 +186,12 @@ async function fuellungAnlegen(formData: FormData, eroeffnung: FlaschenEroeffnun
   // KAN-414: Leergewicht der Flasche in g (optional) – für das Bruttogewicht im Export
   const leergewicht = zahlAus(formData.get('leergewicht_g'))
   { const lf = leergewichtFehler(formData.get('leergewicht_g'), leergewicht); if (lf) throw new AktionsFehler(lf) }
+  // KAN-492: Verpackung je Packstoff (Glas, Verschluss, Etikett) – optional, Summe höchstens das Leergewicht
+  const verpackung = verpackungLesen({
+    glas_g: formData.get('glas_g'), verschluss_material: formData.get('verschluss_material'),
+    verschluss_g: formData.get('verschluss_g'), etikett_g: formData.get('etikett_g'),
+  }, leergewicht)
+  if (verpackung.fehler !== null) throw new AktionsFehler(verpackung.fehler)
   const flGroesseML     = parseInt(dezimal(formData.get('flaschengroesse_ml') as string)) || 750   // null-vorgabe-ok: Flaschengröße 0 ml ist ungültig – 0,75 l
   const mengeFormular   = parseFloat(dezimal(formData.get('menge_liter_gefuellt') as string)) || null   // null-vorgabe-ok: 0 Liter heißt „nicht angegeben“ – Menge aus den Flaschen
   // Falls kein Literfeld ausgefüllt: aus Flaschenzahl berechnen. Auf 2 Stellen gerundet wie
@@ -353,6 +360,7 @@ async function fuellungAnlegen(formData: FormData, eroeffnung: FlaschenEroeffnun
     datum,
     flaschengroesse_ml:   flGroesseML,
     leergewicht_g:        leergewicht,   // KAN-414: Leergewicht der Flasche (g), optional
+    ...verpackung.werte,                 // KAN-492: Glas, Verschluss, Etikett (g), optional
     anzahl_flaschen:      anzahl,
     bestand_flaschen:     anzahl,
     // KAN-41 Paket 3d: davon unetikettiert abgefüllt (bestand_unetikettiert setzt der Trigger a_etikett_bestand)
@@ -457,7 +465,7 @@ export async function updateFuellung(id: string, formData: FormData): Promise<vo
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data: altRaw, error: altErr } = await (supabase.from('fuellungen') as any)
-    .select('weinausbau_id, datum, pruefnummer, dac_antrag_id, storniert_am')
+    .select('weinausbau_id, datum, pruefnummer, dac_antrag_id, storniert_am, leergewicht_g')
     .eq('id', id)
     .eq('tenant_id', tenantId)
     .maybeSingle()
@@ -494,6 +502,16 @@ export async function updateFuellung(id: string, formData: FormData): Promise<vo
   const mitLeergewicht = formData.has('leergewicht_g')
   const leergewichtNeu = mitLeergewicht ? zahlAus(formData.get('leergewicht_g')) : null
   if (mitLeergewicht) { const lf = leergewichtFehler(formData.get('leergewicht_g'), leergewichtNeu); if (lf) throw new AktionsFehler(lf) }
+  // KAN-492: Verpackung je Packstoff nur, wenn das Formular die Felder schickt; die Summe wird gegen das Leergewicht
+  // geprüft, das nach dem Speichern gilt (neu aus dem Formular, sonst das gespeicherte)
+  const mitVerpackung = formData.has('glas_g')
+  const verpackung = mitVerpackung
+    ? verpackungLesen({
+        glas_g: formData.get('glas_g'), verschluss_material: formData.get('verschluss_material'),
+        verschluss_g: formData.get('verschluss_g'), etikett_g: formData.get('etikett_g'),
+      }, mitLeergewicht ? leergewichtNeu : zahlWert(alt.leergewicht_g))
+    : null
+  if (verpackung && verpackung.fehler !== null) throw new AktionsFehler(verpackung.fehler)
   const payload: AR = {
     name:            ((formData.get('name') as string | null) ?? '').trim(),
     vk_preis_brutto: zahlAus(formData.get('vk_preis_brutto')),
@@ -501,6 +519,7 @@ export async function updateFuellung(id: string, formData: FormData): Promise<vo
     zolltarifnummer: (formData.get('zolltarifnummer') as string) || null,
     notizen:         (formData.get('notizen') as string) || null,
     ...(mitLeergewicht ? { leergewicht_g: leergewichtNeu } : {}),
+    ...(verpackung?.werte ?? {}),
   }
   if (!payload.name) throw new AktionsFehler('Bitte einen Produktnamen angeben.')
 
@@ -521,7 +540,8 @@ export async function updateFuellung(id: string, formData: FormData): Promise<vo
 
 const FUELLUNG_FELD_LABEL: Record<string, string> = {
   name: 'Produktname', vk_preis_brutto: 'VK-Preis', einstandspreis: 'Einstandspreis', mwst_pct: 'MwSt.',
-  zolltarifnummer: 'KN-Code', leergewicht_g: 'Leergewicht der Flasche', notizen: 'Notizen', aktiv: 'aktiv', aktualisiert_am: 'Änderungszeit',
+  zolltarifnummer: 'KN-Code', leergewicht_g: 'Leergewicht der Flasche', glas_g: 'Glas', verschluss_material: 'Verschluss (Material)',
+  verschluss_g: 'Verschluss (Gewicht)', etikett_g: 'Etiketten', notizen: 'Notizen', aktiv: 'aktiv', aktualisiert_am: 'Änderungszeit',
   storniert_am: 'Storno', storniert_von: 'Storno', storniert_von_name: 'Storno', storno_grund: 'Storno-Grund',
 }
 

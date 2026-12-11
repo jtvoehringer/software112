@@ -41,10 +41,10 @@ BEGIN
 
   -- ── 1. Katalog: Positivliste, Grund-Pflicht, Protokoll ───────────────────────────────────────────────────
   v_erg := v_erg || pg_temp.s112_erwarte('freeze_positivliste',
-    (SELECT pg_get_triggerdef(t.oid) LIKE '%aktiv,leergewicht_g,aktualisiert_am%' FROM pg_trigger t
+    (SELECT pg_get_triggerdef(t.oid) LIKE '%aktiv,leergewicht_g,%aktualisiert_am%' FROM pg_trigger t
       WHERE t.tgrelid = 'public.fuellungen'::regclass AND t.tgname = 'a_freeze'), true);
   v_erg := v_erg || pg_temp.s112_erwarte('protokoll_ueberwacht',
-    (SELECT pg_get_triggerdef(t.oid) LIKE '%''leergewicht_g'')' FROM pg_trigger t
+    (SELECT pg_get_triggerdef(t.oid) LIKE '%''leergewicht_g''%' FROM pg_trigger t
       WHERE t.tgrelid = 'public.fuellungen'::regclass AND t.tgname = 'z_protokoll_aendern'), true);
 
   -- ── 2. Mitarbeiter: nur mit Grund über die RPC ───────────────────────────────────────────────────────────

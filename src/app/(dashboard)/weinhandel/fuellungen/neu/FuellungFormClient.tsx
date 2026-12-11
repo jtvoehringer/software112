@@ -10,6 +10,7 @@ import { qualitaetText } from '@/lib/weinqualitaet'
 import { istAufwertung, normalisiereQualitaet } from '@/lib/wein/qualitaetsrang'
 import ZusatzErzeugnisFelder from '@/components/wein/ZusatzErzeugnisFelder'
 import SektTirageFelder from '@/components/wein/SektTirageFelder'
+import VerpackungFelder from '@/components/wein/VerpackungFelder'
 import { FUELLUNG_QUALITAETEN } from '@/lib/wein/qualitaet'
 import { AlertTriangle, CheckCircle2, Droplet } from 'lucide-react'
 import HerkunftCodeSelect from '@/components/weinbaugebiete/HerkunftCodeSelect'
@@ -655,6 +656,8 @@ export default function FuellungFormClient({
           </label>
           <input aria-label="Leergewicht der Flasche (g)" type="text" inputMode="decimal" name="leergewicht_g" defaultValue="" placeholder="z. B. 500" className={inputCls} />
         </div>
+        {/* KAN-492: Verpackung je Packstoff (ARA) */}
+        <VerpackungFelder inputCls={inputCls} labelCls={labelCls} />
       </div>
 
       {/* Notizen */}

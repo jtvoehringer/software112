@@ -804,7 +804,8 @@
 "verbrauchsteuer_verfahren",
 "mvv_code",
 "begleitdokument_nr",
-"empfaenger_verbrauchsteuernr"
+"empfaenger_verbrauchsteuernr",
+"ara_gemeldet_am"
 ],
 "exportauftrag_positionen": [
 "id",
@@ -960,7 +961,11 @@
 "degorgiert_am",
 "sekt_lagenrein",
 "lohnversektung_id",
-"leergewicht_g"
+"leergewicht_g",
+"glas_g",
+"verschluss_material",
+"verschluss_g",
+"etikett_g"
 ],
 "gebinde_tanks": [
 "id",
@@ -2058,7 +2063,10 @@
 "shop_bestandsreserve",
 "shop_bestand_uebertragen",
 "shop_woo_api_key",
-"shop_woo_secret"
+"shop_woo_secret",
+"ara_lizenz",
+"karton_6_g",
+"karton_12_g"
 ],
 "tenant_memberships": [
 "id",
