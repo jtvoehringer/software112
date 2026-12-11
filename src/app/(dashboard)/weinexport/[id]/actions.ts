@@ -9,13 +9,15 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { getCurrentMembership, canWrite } from '@/lib/auth/roles'
 import { pruefeSeitenBetrieb } from '@/lib/auth/seitenBetrieb'
 import { pruefeSchreibzugriff } from '@/lib/auth/sperren'
-import { AktionsFehler, dbFehlerText, erwarteteDbAblehnung } from '@/lib/fehler'
+import { AktionsFehler, dbFehlerText, erwarteteDbAblehnung, NICHT_GESPEICHERT } from '@/lib/fehler'
 import { heuteWien } from '@/lib/datum/wien'
 import { ladeExportFaktura } from '@/lib/export/fakturaLaden'
 import { fakturaRechnungstext } from '@/lib/export/fakturierung'
 import { createVerkauf } from '@/app/(dashboard)/weinhandel/verkauf/actions'
 import { stornoGrundFehler } from '@/lib/storno/grund'
 import { pruefeModul } from '@/lib/auth/modul'
+import { araGemeldetFehler, araStand } from '@/lib/export/verpackung'
+import { lieferfall } from '@/lib/export/grunddaten'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type R = Record<string, any>
@@ -102,4 +104,43 @@ export async function exportMusterBuchen(id: string, zurueck: boolean): Promise<
   revalidatePath(`/weinexport/${id}`)
   revalidatePath('/weinhandel')
   return { flaschen: Number((data as R | null)?.flaschen ?? 0) }
+}
+
+// ── KAN-492 Teil 2 (11.12.2026): Vermerk „der ARA gemeldet am“ ───────────────────────────────────────────────────────────
+// Der Vermerk hält fest, dass die exportierte Verpackung dieses Auftrags in einer Meldung an die ARA bzw. den Lieferanten
+// enthalten war – die Liste (Teil 3) kann danach „noch nicht gemeldet“ filtern. Setzen nur, wenn der Auftrag für die
+// Meldung zählt (araStand: ab „Versendet“, mit Nachweis, nicht Inland); Zurücknehmen (datum = null) immer. Die Spalte
+// steht in der Positivliste des Freeze, bleibt also auch nach „Abgeschlossen“ änderbar; stornierte Aufträge nicht.
+export async function araGemeldetSetzen(id: string, datum: string | null): Promise<{ error?: string }> {
+  const supabase = await createSupabaseServerClient()
+  const tenantId = await exportSchreibrecht()
+  if (datum !== null) {
+    const f = araGemeldetFehler(datum, heuteWien())
+    if (f) return { error: f }
+    // storno-sichtbar: araStand lehnt einen stornierten Auftrag selbst mit eigenem Text ab
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data: a, error: ae } = await (supabase.from('exportauftraege') as any)
+      .select('id, status, storniert_am, destination_land, kunde_uid').eq('id', id).eq('tenant_id', tenantId).maybeSingle()
+    if (ae) throw new AktionsFehler(dbFehlerText(ae, 'Der Exportauftrag konnte nicht geladen werden'))
+    if (!a) return { error: 'Exportauftrag nicht gefunden – bitte die Seite neu laden.' }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { count, error: ne } = await (supabase.from('export_nachweise') as any)
+      .select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('exportauftrag_id', id)
+    if (ne) throw new AktionsFehler(dbFehlerText(ne, 'Die Nachweise konnten nicht geladen werden'))
+    const stand = araStand({ status: a.status, storniert_am: a.storniert_am, gebiet: lieferfall(a).gebiet, nachweise: count ?? 0 })
+    if (!stand.zaehlt) return { error: `Der Auftrag zählt noch nicht für die Meldung: ${stand.grund}` }
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase.from('exportauftraege') as any)
+    .update({ ara_gemeldet_am: datum })
+    .eq('id', id).eq('tenant_id', tenantId).is('storniert_am', null)
+    .select('id')
+  if (error) {
+    if (erwarteteDbAblehnung(error)) return { error: dbFehlerText(error, 'Der Vermerk konnte nicht gespeichert werden') }
+    throw new AktionsFehler(dbFehlerText(error, 'Der Vermerk konnte nicht gespeichert werden'))
+  }
+  if (!data || (data as R[]).length === 0) return { error: NICHT_GESPEICHERT }
+  revalidatePath('/weinexport')
+  revalidatePath(`/weinexport/${id}`)
+  return {}
 }

@@ -23,6 +23,9 @@ import { ladeExportauftrag } from '@/lib/behoerden/exportauftrag'
 import { csvPfad } from '@/lib/behoerden/katalog'
 import { ladeExportFaktura } from '@/lib/export/fakturaLaden'
 import { steuerfallLabel } from '@/lib/export/fakturierung'
+import ExportVerpackungPanel from './ExportVerpackungPanel'
+import { ladeExportVerpackung } from '@/lib/export/verpackungLaden'
+import { araStand } from '@/lib/export/verpackung'
 import ExportRechnungPanel, { type ExportRechnungStand } from './ExportRechnungPanel'
 export const metadata: Metadata = { title: 'Exportauftrag' }
 export const dynamic = 'force-dynamic'
@@ -82,6 +85,10 @@ export default async function WeinexportDetailPage({ params }: { params: Promise
     rechnungsdatum: vk?.datum ?? null, gebiet,
   }, heute)
   const darfSchreiben = !!membership && canWrite(membership, 'warenwirtschaft')
+  // KAN-492 Teil 2: exportierte Verpackung je Packstoff (ARA) – im Inland ohne Bedeutung
+  const zeigeVerpackung = (gebiet === 'eu' || gebiet === 'drittland') && (!a.storniert_am || !!a.ara_gemeldet_am)
+  const exportVerpackung = zeigeVerpackung ? await ladeExportVerpackung(supabase, tenantId, id) : null
+  const ara = araStand({ status: a.status, storniert_am: a.storniert_am, gebiet, nachweise: nachweise.length })
   // KAN-437 Teil 2: fehlt eine für das Zielland verlangte Registrierung des Betriebs, ist sie abgelaufen oder läuft sie ab?
   const regHinweise = gebiet === 'drittland' && !a.storniert_am
     ? registrierungHinweise(a.destination_land, await ladeExportRegistrierungen(supabase, tenantId), heute)
@@ -128,6 +135,13 @@ export default async function WeinexportDetailPage({ params }: { params: Promise
             gesperrtGrund={a.storniert_am ? 'Der Exportauftrag ist storniert – Nachweise lassen sich nicht mehr ändern.'
               : a.status === 'abgeschlossen' ? 'Der Exportauftrag ist abgeschlossen – Nachweise und die Angaben zur Ausfuhranmeldung lassen sich nicht mehr ändern.' : null}
             heute={heute} />
+        </div>
+      )}
+      {exportVerpackung && (
+        <div className="px-8 max-w-5xl mx-auto">
+          <ExportVerpackungPanel auftragId={id} verpackung={exportVerpackung.verpackung} lizenz={exportVerpackung.lizenz}
+            zaehlt={ara.zaehlt} zaehltGrund={ara.grund} gemeldetAm={typeof a.ara_gemeldet_am === 'string' ? a.ara_gemeldet_am : null}
+            darfAendern={darfSchreiben && !a.storniert_am} heute={heute} />
         </div>
       )}
       {!a.storniert_am && (
