@@ -98,6 +98,7 @@
     "nachrichten/conversation": "crm",
     "nachrichten/delete": "crm",
     "nachrichten/disconnect": "crm",
+    "nachrichten/flag": "crm",
     "nachrichten/folders": "crm",
     "nachrichten/lead-vorschlag": "crm",
     "nachrichten/list": "crm",
