@@ -10,7 +10,7 @@
 
 import type { MeldungsId } from './katalog'
 
-export type Stelle = 'bki' | 'bundesamt' | 'ama' | 'bio' | 'pflanzenschutz' | 'finanzamt' | 'zoll' | 'svs'
+export type Stelle = 'bki' | 'bundesamt' | 'ama' | 'bio' | 'pflanzenschutz' | 'finanzamt' | 'zoll' | 'svs' | 'ara'
 
 /** Reihenfolge der Überschriften = Reihenfolge dieser Liste */
 /** kurz = Beschriftung der Sprungleiste (KAN-471 Nebenbefund, 19.11.2026) */
@@ -23,6 +23,7 @@ export const STELLEN: readonly { id: Stelle; label: string; kurz: string }[] = [
   { id: 'finanzamt', label: 'Finanzamt', kurz: 'Finanzamt' },
   { id: 'zoll', label: 'Zoll', kurz: 'Zoll' },
   { id: 'svs', label: 'SVS', kurz: 'SVS' },
+  { id: 'ara', label: 'ARA (Verpackung)', kurz: 'ARA' },   // KAN-492: keine Behörde, aber eine Stelle, die Mengen verlangt
 ]
 
 export const STELLE_JE_MELDUNG: Record<MeldungsId, Stelle> = {
@@ -52,6 +53,7 @@ export const STELLE_JE_MELDUNG: Record<MeldungsId, Stelle> = {
   begleitdokument: 'zoll',   // KAN-451: Begleitdokument nach VO (EU) 2018/273
   exportauftraege: 'zoll',
   'zusammenfassende-meldung': 'finanzamt',
+  'ara-verpackung': 'ara',   // KAN-492
   // Kellerbuch
   'keller-behandlungen': 'bki',
   'keller-behandlungen-alle': 'bki',

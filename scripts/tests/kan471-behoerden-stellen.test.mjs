@@ -26,7 +26,7 @@ describe('KAN-471: Zuordnung Meldung → Stelle', nurMitHooks, () => {
   })
   test('Stellen und Reihenfolge wie freigegeben', () => {
     assert.deepEqual(STELLEN.map(s => s.label), ['Bundeskellereiinspektion (BKI)', 'Bundesamt für Weinbau', 'AMA', 'Bio-Kontrollstelle',
-      'Pflanzenschutz (Landwirtschaftskammer / Landesbehörde)', 'Finanzamt', 'Zoll', 'SVS'])
+      'Pflanzenschutz (Landwirtschaftskammer / Landesbehörde)', 'Finanzamt', 'Zoll', 'SVS', 'ARA (Verpackung)'])   // KAN-492: + ARA (keine Behörde, eigene Stelle am Ende)
   })
   test('Zuordnung laut freigegebenem Plan (Stichproben je Stelle)', () => {
     const je = s => Object.entries(STELLE_JE_MELDUNG).filter(([, v]) => v === s).map(([k]) => k).sort()
@@ -72,7 +72,7 @@ describe('KAN-471: Gliederung der Übersicht', () => {
 
 describe('KAN-471 Nebenbefund (19.11.2026): Stellen eingeklappt, Sprungleiste, Merken', () => {
   test('Sprungleiste: Kurzname je Stelle, sonst „Weitere“', () => {
-    assert.deepEqual(STELLEN.map(s => s.kurz), ['BKI', 'Bundesamt', 'AMA', 'Bio', 'Pflanzenschutz', 'Finanzamt', 'Zoll', 'SVS'])
+    assert.deepEqual(STELLEN.map(s => s.kurz), ['BKI', 'Bundesamt', 'AMA', 'Bio', 'Pflanzenschutz', 'Finanzamt', 'Zoll', 'SVS', 'ARA'])
     assert.equal(stelleKurz('ama'), 'AMA')
     assert.equal(stelleKurz('weitere'), 'Weitere')
   })
