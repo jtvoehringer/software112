@@ -10,7 +10,7 @@
 //   Kork                          → 1.04.5 Holz, Haushalt
 //   Aluminium (Schraubverschluss) → 1.03.2 Aluminium, Haushalt
 //   Kunststoff (Verschluss)       → 1.04.1 Kunststoffe, Haushalt
-//   Etikett                       → 1.01.0 Papier, Haushalt (Annahme – noch nicht bestätigt)
+//   Etikett                       → 2.01.0 Papier – Gewerbe, wie der Karton (Entscheidung Jörgen 12.12.2026)
 //
 // Die Tarife ändern sich jährlich und sind für alle Betriebe gleich; sie stehen deshalb hier im Code und nicht in der
 // Datenbank. Neues Tarifblatt → Jahr ergänzen (Test kan492-ara-liste prüft die Werte). Für ein Jahr ohne Tarif gibt es
@@ -28,14 +28,14 @@ export const ARA_TARIFGRUPPE: Record<Packstoff, { nr: string; name: string }> = 
   kork: { nr: '1.04.5', name: 'Holz (Haushalt)' },
   aluminium: { nr: '1.03.2', name: 'Aluminium (Haushalt)' },
   kunststoff: { nr: '1.04.1', name: 'Kunststoffe (Haushalt)' },
-  etikett: { nr: '1.01.0', name: 'Papier (Haushalt)' },
+  etikett: { nr: '2.01.0', name: 'Papier (Gewerbe)' },
 }
 
 /** € je kg netto je Jahr und Packstoff */
 export const ARA_TARIFE: Readonly<Record<number, Readonly<Record<Packstoff, number>>>> = {
-  2025: { glas: 0.102, karton: 0.07, kork: 0.02, aluminium: 0.48, kunststoff: 0.99, etikett: 0.19 },
-  2026: { glas: 0.108, karton: 0.07, kork: 0.02, aluminium: 0.48, kunststoff: 1.04, etikett: 0.208 },
-  2027: { glas: 0.108, karton: 0.07, kork: 0.02, aluminium: 0.48, kunststoff: 1.04, etikett: 0.208 },
+  2025: { glas: 0.102, karton: 0.07, kork: 0.02, aluminium: 0.48, kunststoff: 0.99, etikett: 0.07 },
+  2026: { glas: 0.108, karton: 0.07, kork: 0.02, aluminium: 0.48, kunststoff: 1.04, etikett: 0.07 },
+  2027: { glas: 0.108, karton: 0.07, kork: 0.02, aluminium: 0.48, kunststoff: 1.04, etikett: 0.07 },
 }
 
 export function araTarifJahre(): number[] {

@@ -24,21 +24,22 @@ describe('KAN-492: ARA-Tarife und Richtwert', nurMitHooks, () => {
   test('Tarife laut Tarifblatt 2026/2027 und Zuordnung der Packstoffe', async () => {
     const { ARA_TARIFE, ARA_TARIFGRUPPE, araTarifJahre } = await tarife()
     assert.deepEqual(araTarifJahre(), [2025, 2026, 2027])
-    assert.deepEqual(ARA_TARIFE[2025], { glas: 0.102, karton: 0.07, kork: 0.02, aluminium: 0.48, kunststoff: 0.99, etikett: 0.19 })
-    assert.deepEqual(ARA_TARIFE[2026], { glas: 0.108, karton: 0.07, kork: 0.02, aluminium: 0.48, kunststoff: 1.04, etikett: 0.208 })
+    assert.deepEqual(ARA_TARIFE[2025], { glas: 0.102, karton: 0.07, kork: 0.02, aluminium: 0.48, kunststoff: 0.99, etikett: 0.07 })
+    assert.deepEqual(ARA_TARIFE[2026], { glas: 0.108, karton: 0.07, kork: 0.02, aluminium: 0.48, kunststoff: 1.04, etikett: 0.07 })
     assert.deepEqual(ARA_TARIFE[2027], ARA_TARIFE[2026])
     // Entscheidung Jörgen 11.12.2026: Kork = Holz, Karton = Papier gewerblich
     assert.equal(ARA_TARIFGRUPPE.kork.nr, '1.04.5')
     assert.equal(ARA_TARIFGRUPPE.karton.nr, '2.01.0')
     assert.equal(ARA_TARIFGRUPPE.glas.nr, '1.02.0')
+    assert.equal(ARA_TARIFGRUPPE.etikett.nr, '2.01.0')   // Entscheidung Jörgen 12.12.2026: Etikett = Papier gewerblich
   })
 
   test('Richtwert: Summe der je Packstoff auf Cent gerundeten Beträge', async () => {
     const { araRichtwert } = await tarife()
     const kg = { glas: 48, karton: 5.44, kork: 0.5, aluminium: 0, kunststoff: 0, etikett: 0.2 }
-    // 48 × 0,108 = 5,184 → 5,18 · 5,44 × 0,07 = 0,3808 → 0,38 · 0,5 × 0,02 = 0,01 · 0,2 × 0,208 = 0,0416 → 0,04
-    assert.equal(araRichtwert(kg, 2026), 5.61)
-    assert.equal(araRichtwert(kg, 2025), 5.33)   // 4,896 → 4,90 · 0,38 · 0,01 · 0,038 → 0,04
+    // 48 × 0,108 = 5,184 → 5,18 · 5,44 × 0,07 = 0,3808 → 0,38 · 0,5 × 0,02 = 0,01 · 0,2 × 0,07 = 0,014 → 0,01
+    assert.equal(araRichtwert(kg, 2026), 5.58)
+    assert.equal(araRichtwert(kg, 2025), 5.3)   // 4,896 → 4,90 · 0,38 · 0,01 · 0,01
   })
 
   test('kein Richtwert ohne Tarif des Jahres oder mit offener Menge', async () => {
@@ -67,9 +68,9 @@ describe('KAN-492: Zeilen der ARA-Liste', nurMitHooks, () => {
     assert.equal(z[0].kartons, 17)
     assert.deepEqual(z[0].kg, { glas: 48, karton: 5.44, kork: 0.5, aluminium: 0, kunststoff: 0, etikett: 0.2 })
     assert.equal(z[0].gesamtKg, 54.14)
-    assert.equal(z[0].richtwertEur, 5.61)
+    assert.equal(z[0].richtwertEur, 5.58)
     assert.equal(z[0].vollstaendig, true)
-    assert.deepEqual(araSummen(z), { kg: z[0].kg, gesamtKg: 54.14, richtwertEur: 5.61, flaschen: 100, kartons: 17 })
+    assert.deepEqual(araSummen(z), { kg: z[0].kg, gesamtKg: 54.14, richtwertEur: 5.58, flaschen: 100, kartons: 17 })
   })
 
   test('ohne Nachweis nicht enthalten, aber als Hinweis genannt', async () => {
@@ -95,7 +96,7 @@ describe('KAN-492: Zeilen der ARA-Liste', nurMitHooks, () => {
     assert.equal(araDatum({ versanddatum: null, lieferdatum: null, datum: '2026-04-01' }), '2026-04-01')
     assert.equal(araDatum({}), null)
     const z = araZeilen([auftrag({ versanddatum: '2025-06-01' })], POS, new Map([['a1', 1]]), KARTON, { von: '2025-01-01', bis: '2025-12-31', nurOffen: false }, [])
-    assert.equal(z[0].richtwertEur, 5.33)
+    assert.equal(z[0].richtwertEur, 5.3)
   })
 
   test('„nur noch nicht gemeldete“ blendet Aufträge mit Vermerk aus', async () => {
