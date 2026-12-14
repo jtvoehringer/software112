@@ -2,6 +2,7 @@ import { decryptPass, encryptPass } from '@/lib/email/crypto'
 import { ereignisMelden } from '@/lib/system/ereignis'
 import { M365TokenFehler, neuVerbindenVermerk, refreshScope, tokenFehler, istNeuVerbinden, NEU_VERBINDEN_TEXT } from './tokenFehler'
 import { AktionsFehler } from '@/lib/fehler'
+import { M365_ZEITZONE, kalenderTerminKoerper, type KalenderTermin } from './kalenderTermin'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type R = Record<string, any>
@@ -233,43 +234,10 @@ export function getMailboxBase(userCfg: R, mailbox: 'own' | 'shared' = 'own'): s
 // Teilnehmer drauf und bekommen die Einladung von Outlook zugestellt – so landet
 // der Termin ohne Zugriff auf fremde Kalender bei allen Beteiligten.
 
-export const M365_ZEITZONE = 'W. Europe Standard Time'
-
-export type KalenderTermin = {
-  betreff: string
-  /** YYYY-MM-DD */
-  datum: string
-  /** Enddatum (Ganztags, mehrtägig) – inklusive */
-  bisDatum?: string | null
-  ganztags: boolean
-  /** HH:MM */
-  von?: string | null
-  bis?: string | null
-  beschreibung?: string | null
-  ort?: string | null
-  teilnehmer: { email: string; name?: string | null }[]
-}
+export { M365_ZEITZONE, kalenderTerminKoerper, type KalenderTermin }
 
 export async function kalenderTerminAnlegen(accessToken: string, t: KalenderTermin): Promise<{ id: string; webLink: string | null }> {
-  const start = t.ganztags ? `${t.datum}T00:00:00` : `${t.datum}T${t.von ?? '09:00'}:00`
-  let end: string
-  if (t.ganztags) {
-    // Graph: Ganztags-Ende ist exklusiv (Folgetag 00:00)
-    const e = new Date(`${t.bisDatum || t.datum}T00:00:00Z`); e.setUTCDate(e.getUTCDate() + 1)
-    end = `${e.toISOString().slice(0, 10)}T00:00:00`
-  } else {
-    end = `${t.datum}T${t.bis ?? t.von ?? '10:00'}:00`
-    if (end <= start) { const [h, m] = (t.von ?? '09:00').split(':').map(Number); end = `${t.datum}T${String(h + 1).padStart(2, '0')}:${String(m).padStart(2, '0')}:00` }
-  }
-  const body = {
-    subject: t.betreff,
-    body: { contentType: 'text', content: (t.beschreibung ?? '') + '\n\n– angelegt in software:112' },
-    start: { dateTime: start, timeZone: M365_ZEITZONE },
-    end:   { dateTime: end,   timeZone: M365_ZEITZONE },
-    isAllDay: t.ganztags,
-    location: t.ort ? { displayName: t.ort } : undefined,
-    attendees: t.teilnehmer.map(p => ({ emailAddress: { address: p.email, name: p.name ?? undefined }, type: 'required' })),
-  }
+  const body = kalenderTerminKoerper(t)
   const res = await graphPost(accessToken, '/me/events', body)
   return { id: (res?.id as string) ?? '', webLink: (res?.webLink as string) ?? null }
 }
