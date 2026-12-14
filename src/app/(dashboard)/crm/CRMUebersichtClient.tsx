@@ -538,6 +538,7 @@ function ZeitachseView({
       betreff: String(fd.get('betreff') || ''), datum: String(fd.get('datum') || ''), bis_datum: String(fd.get('bis_datum') || '') || null,
       ganztags: !!newAkt?.ganztags, von: String(fd.get('uhrzeit_von') || '') || null, bis: String(fd.get('uhrzeit_bis') || '') || null,
       beschreibung: String(fd.get('beschreibung') || '') || null, teilnehmer: outlookTeilnehmer,
+      privat: fd.get('ist_privat') === 'true',   // privat im CRM → auch in Outlook privat
     } : null
     startTransition(async () => {
       try {

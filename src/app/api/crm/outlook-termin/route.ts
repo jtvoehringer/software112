@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
   if (gesperrt) return gesperrt
   const body = (await req.json().catch(() => ({}))) as {
     betreff?: string; datum?: string; bis_datum?: string | null; ganztags?: boolean
-    von?: string | null; bis?: string | null; beschreibung?: string | null; teilnehmer?: string[]
+    von?: string | null; bis?: string | null; beschreibung?: string | null; teilnehmer?: string[]; privat?: boolean
   }
   if (!body.betreff || !body.datum) return NextResponse.json({ ok: false, grund: 'eingabe', meldung: 'Betreff und Datum fehlen' })
 
@@ -45,6 +45,7 @@ export async function POST(req: NextRequest) {
     const ev = await kalenderTerminAnlegen(r.v.token, {
       betreff: body.betreff, datum: body.datum, bisDatum: body.bis_datum ?? null, ganztags: !!body.ganztags,
       von: body.von ?? null, bis: body.bis ?? null, beschreibung: body.beschreibung ?? null, teilnehmer,
+      privat: body.privat === true,   // privater CRM-Termin → Outlook-Vertraulichkeit „Privat“
     })
     return NextResponse.json({ ok: true, id: ev.id, webLink: ev.webLink, eingeladen: teilnehmer.length, ohneOutlook })
   } catch (err) {
