@@ -5,7 +5,7 @@
 
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
-import { journalEreignisse, wirksameZeilen, vorgaengerChargen, offeneGruppen } from '../../src/lib/wein/journalGraph.ts'
+import { journalEreignisse, wirksameZeilen, vorgaengerChargen, offeneGruppen, vorwaertsKanten } from '../../src/lib/wein/journalGraph.ts'
 import { simuliere, zusammensetzung, zusammensetzungEntnahme } from '../../src/lib/wein/mischungsrechnung.ts'
 import { hooksRegistrieren, laden, nurMitHooks, datenbank } from './buchung-attrappe.mjs'
 
@@ -141,6 +141,26 @@ describe('KAN-277 Journalzeilen → Ereignisse', () => {
     const nurZiel = journalEreignisse([zu], OHNE)
     assert.equal(nurZiel[0].art, 'zugang')
     assert.equal(nurZiel[0].herkunft[0].info.typ, 'unbekannt')
+  })
+})
+
+describe('KAN-277 Rückruf: Kanten vorwärts', () => {
+  test('Umzug, Verschnitt, Produktion und Umzug n:m ergeben Kanten; Storno, Schwund und Verkauf nicht; Füllungen je Charge', () => {
+    const b = { quelle_tabelle: 'keller_umzuege', gruppe_id: 'batch9' }
+    const [ab, zu] = umzug(7, '2026-02-01', 'A', 'X', 10, 'uS')
+    const zeilen = [
+      ...umzug(1, '2026-01-05', 'A', 'B', 100, 'u1'),
+      z(1, '2026-01-05', 'SCHWUND', 'A', -2, { quelle_tabelle: 'keller_umzuege', quelle_id: 'u1', gruppe_id: 'u1' }),
+      z(2, '2026-01-06', 'VS_AB', 'B', -50, { gruppe_id: 'vs1', gegen_weinausbau_id: 'C' }), z(2, '2026-01-06', 'VS_ZU', 'C', 50, { gruppe_id: 'vs1', gegen_weinausbau_id: 'B' }),
+      z(3, '2026-01-07', 'AB_VERAR', 'C', -30, { gruppe_id: 'p1', gegen_weinausbau_id: 'S' }), z(3, '2026-01-07', 'ZU_PROD', 'S', 30, { gruppe_id: 'p1', gegen_weinausbau_id: 'C' }),
+      z(4, '2026-01-08', 'UMZUG', 'S', -10, b), z(4, '2026-01-08', 'UMZUG', 'B', -10, b), z(4, '2026-01-08', 'UMZUG', 'D', 20, b),
+      z(5, '2026-01-09', 'AB_VERAR', 'D', -5), z(5, '2026-01-09', 'VK_FA_AT', 'D', -5),
+      z(6, '2026-01-10', 'FUELLUNG', 'D', -7, { fuellung_id: 'F1' }), z(6, '2026-01-10', 'LNSKT', 'S', -3, { fuellung_id: 'F2' }),
+      ab, zu, { ...ab, id: 's1', menge_liter: 10, storno_von_id: ab.id }, { ...zu, id: 's2', menge_liter: -10, storno_von_id: zu.id },
+    ]
+    const v = vorwaertsKanten(zeilen)
+    assert.deepEqual(v.kanten.map(k => `${k.von}>${k.nach}`).sort(), ['A>B', 'B>C', 'B>D', 'C>S', 'S>D'])
+    assert.deepEqual(v.fuellungen.map(f => `${f.charge}>${f.fuellungId}`).sort(), ['D>F1', 'S>F2'])
   })
 })
 

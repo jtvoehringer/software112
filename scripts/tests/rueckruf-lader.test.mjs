@@ -1,6 +1,6 @@
 // STABILITAET.md „Bibliotheken unter 70 %“: Lader der Rückruf-Liste (lib/behoerden/rueckruf.ts, ladeRueckruf; KAN-109/115).
 // Die reine Rechnung (rueckrufZeilen, produktZeilen) prüfen kan109-rueckruf und kan115-traubensaft; hier der Weg durch
-// die Datenbank: Start (Pressung, Charge, Füllung), Vorwärtsgraph über Umzüge und Verschnitte (stornierte und fremde
+// die Datenbank: Start (Pressung, Charge, Füllung), Vorwärtsgraph über Umzüge, Verschnitte, Produktionen und (KAN-277) das Bewegungsjournal (stornierte und fremde
 // nicht), Füllungen direkt und über fuellung_chargen, Verkäufe/Tankverkäufe/Export (stornierte Rechnungen nicht),
 // Verarbeitungen zu Sonstigen Produkten samt deren Verkäufen, Abgleich-Warnung und Fehler je Abfrage.
 //
@@ -105,6 +105,62 @@ describe('Rückruf-Liste laden (ladeRueckruf)', nurMitHooks, () => {
     assert.ok(!f.zeilen.some(z => z.art === 'Verarbeitung' || z.art === 'Tankverkauf'))
   })
 
+  test('KAN-277: Produktion aus den Tabellen – Wein der Eingänge steckt in der Ziel-Charge (nur gebucht, nicht storniert)', async () => {
+    const d = daten()
+    d.weinausbau.push({ id: 'C5', tenant_id: T, name: 'Sekt-Grundwein', chargennummer: null }, { id: 'C6', tenant_id: T, name: 'Entwurf', chargennummer: null })
+    d.produktion_eingaenge = [
+      { id: 'pe1', tenant_id: T, art: 'wein', weinausbau_id: 'C4', produktion: { tenant_id: T, ziel_weinausbau_id: 'C5', gebucht: true, storniert_am: null } },
+      { id: 'pe2', tenant_id: T, art: 'wein', weinausbau_id: 'C4', produktion: { tenant_id: T, ziel_weinausbau_id: 'C6', gebucht: false, storniert_am: null } },
+      { id: 'pe3', tenant_id: T, art: 'wein', weinausbau_id: 'C4', produktion: { tenant_id: T, ziel_weinausbau_id: 'C8', gebucht: true, storniert_am: '2026-01-02' } },
+      { id: 'pe4', tenant_id: T, art: 'zusatz', weinausbau_id: 'C4', produktion: { tenant_id: T, ziel_weinausbau_id: 'C9', gebucht: true, storniert_am: null } },
+    ]
+    d.fuellungen.push({ id: 'F5', tenant_id: T, weinausbau_id: 'C5', name: 'Sekt brut', chargennummer: 'L5', anzahl_flaschen: 10, bestand_flaschen: 4, storniert_am: null })
+    d.verkauf_positionen.push({ id: 'v9', tenant_id: T, fuellung_id: 'F5', weinausbau_id: null, menge: 6, einheit: 'Fl', verkaufsposten: posten('2026-02-01', { firma: firma('Sektbar') }) })
+    const r = await rr.ladeRueckruf(datenbank(d), T, { art: 'charge', id: 'C2' })
+    assert.deepEqual(r.chargen.map(c => c.id).sort(), ['C2', 'C4', 'C5'])
+    assert.ok(r.zeilen.some(z => z.produkt === 'Sekt brut' && z.abnehmer === 'Sektbar' && z.menge === 6))
+  })
+
+  test('KAN-277: mit Bewegungsjournal folgen die Kanten auch dem Journal (Umzug n:m, Verschnitt, Produktion, Lohnversektung), Storno nicht', async () => {
+    const d = daten()
+    let n = 0
+    const jz = (code, charge, liter, x = {}) => ({
+      id: `k${++n}`, tenant_id: T, bestand: 'offen', beleg_nr: n, pos: 1, datum: '2026-12-05', buchungsart_code: code, weinausbau_id: charge, fuellung_id: null,
+      zukauf_posten_id: null, gegen_weinausbau_id: null, menge_liter: liter, quelle_tabelle: 'test', quelle_id: `q${n}`, gruppe_id: null, storno_von_id: null,
+      erstellt_am: '2026-12-05T08:00:00+00:00', rebsorte: null, jahrgang: null, ...x,
+    })
+    d.tenant_einstellungen = [{ tenant_id: T, journal_ab: '2026-12-01' }]
+    d.weinausbau.push(...['J1', 'J2', 'J3', 'J4', 'JX'].map(id => ({ id, tenant_id: T, name: id, chargennummer: null })))
+    const ab = jz('UMZUG', 'J2', -100, { quelle_tabelle: 'keller_umzuege', gruppe_id: 'uS', gegen_weinausbau_id: 'JX' })
+    const zu = jz('UMZUG', 'JX', 100, { quelle_tabelle: 'keller_umzuege', gruppe_id: 'uS', gegen_weinausbau_id: 'J2' })
+    d.kellerbuch_buchungen = [
+      // Umzug n:m ohne Gegencharge: C4 → J1 nur über die Gruppe
+      jz('UMZUG', 'C4', -500, { quelle_tabelle: 'keller_umzuege', gruppe_id: 'batch1' }), jz('UMZUG', 'J1', 500, { quelle_tabelle: 'keller_umzuege', gruppe_id: 'batch1' }),
+      // Verschnitt J1 → J2
+      jz('VS_AB', 'J1', -50, { quelle_tabelle: 'verschneidung_quellen', gruppe_id: 'vs1', gegen_weinausbau_id: 'J2' }), jz('VS_ZU', 'J2', 50, { quelle_tabelle: 'verschneidung_quellen', gruppe_id: 'vs1', gegen_weinausbau_id: 'J1' }),
+      // Produktion J2 → J3
+      jz('AB_VERAR', 'J2', -30, { quelle_tabelle: 'produktionen', gruppe_id: 'p1', gegen_weinausbau_id: 'J3' }), jz('ZU_PROD', 'J3', 30, { quelle_tabelle: 'produktionen', gruppe_id: 'p1', gegen_weinausbau_id: 'J2' }),
+      // stornierter Umzug J2 → JX: Buchung und Gegenbuchung
+      ab, zu, { ...ab, id: 'ks1', menge_liter: 100, storno_von_id: ab.id }, { ...zu, id: 'ks2', menge_liter: -100, storno_von_id: zu.id },
+      // Lohnversektung aus J3: die Sekt-Füllung hängt nur über das Journal an der Charge
+      jz('LNSKT', 'J3', -20, { quelle_tabelle: 'fuellungen', fuellung_id: 'FS' }),
+      // fremder Betrieb
+      jz('UMZUG', 'C4', -1, { tenant_id: 'anderer', quelle_tabelle: 'keller_umzuege', gruppe_id: 'uF', gegen_weinausbau_id: 'J4' }),
+    ]
+    d.fuellungen.push({ id: 'FS', tenant_id: T, weinausbau_id: null, name: 'Sekt aus Lohnversektung', chargennummer: 'LS', anzahl_flaschen: 20, bestand_flaschen: 8, storniert_am: null })
+    d.verkauf_positionen.push({ id: 'vs', tenant_id: T, fuellung_id: 'FS', weinausbau_id: null, menge: 12, einheit: 'Fl', verkaufsposten: posten('2026-12-20', { firma: firma('Sektkunde') }) })
+    const db = datenbank(d)
+    const r = await rr.ladeRueckruf(db, T, { art: 'charge', id: 'C2' })
+    assert.deepEqual(r.chargen.map(c => c.id).sort(), ['C2', 'C4', 'J1', 'J2', 'J3'], 'Tabellen (C2 → C4) und Journal (C4 → J1 → J2 → J3), nicht JX (storniert), nicht J4 (fremd)')
+    assert.ok(r.zeilen.some(z => z.produkt === 'Sekt aus Lohnversektung' && z.abnehmer === 'Sektkunde' && z.menge === 12))
+    assert.ok(db.aufrufe.filter(a => a.tabelle === 'kellerbuch_buchungen').every(a => hatFilter(a, 'eq', 'tenant_id', T)))
+    // ohne Journal wird das Journal nicht gelesen
+    d.tenant_einstellungen[0].journal_ab = null
+    const ohne = datenbank(d)
+    assert.deepEqual((await rr.ladeRueckruf(ohne, T, { art: 'charge', id: 'C2' })).chargen.map(c => c.id).sort(), ['C2', 'C4'])
+    assert.ok(!ohne.aufrufe.some(a => a.tabelle === 'kellerbuch_buchungen'))
+  })
+
   test('Start nicht im Betrieb → null', async () => {
     const d = daten()
     d.pressungen.push({ id: 'PF', tenant_id: 'anderer', datum: null })
@@ -121,15 +177,17 @@ describe('Rückruf-Liste laden (ladeRueckruf)', nurMitHooks, () => {
       ['fuellungen', 1, 'Füllung', { art: 'fuellung', id: 'F1' }],
       ['pressung_behaelter', 1, 'Mostzeilen der Pressung', { art: 'pressung', id: 'P1' }],
       ['fuellung_chargen', 1, 'Chargen der Füllung', { art: 'fuellung', id: 'F1' }],
-      ['keller_umzuege', 1, 'Umzüge'], ['verschneidung_quellen', 1, 'Verschnitte'], ['weinausbau', 2, 'Chargen'],
+      ['tenant_einstellungen', 1, 'Journalbeginn'],
+      ['keller_umzuege', 1, 'Umzüge'], ['verschneidung_quellen', 1, 'Verschnitte'], ['produktion_eingaenge', 1, 'Produktionen'], ['weinausbau', 2, 'Chargen'],
       ['fuellung_chargen', 1, 'Füllungen der Chargen'], ['fuellungen', 1, 'Füllungen'], ['fuellungen', 2, 'Füllungen'],
       ['verkauf_positionen', 1, 'Verkäufe'], ['verkauf_positionen', 2, 'Tankverkäufe'], ['exportauftrag_positionen', 1, 'Export'],
       ['keller_verarbeitungen', 1, 'Verarbeitungen'], ['sonstige_artikel_bewegungen', 1, 'Lagerzugänge der Verarbeitungen'],
       ['verkauf_positionen', 3, 'Verkäufe der Sonstigen Produkte'],
     ]
+    faelle.push(['kellerbuch_buchungen', 1, 'Bewegungsjournal'])
     for (const [tab, nr, was, start = { art: 'charge', id: 'C1' }] of faelle) {
       let n = 0
-      const db = datenbank(daten(), { vorher: e => (e.tabelle === tab && e.art === 'select' && ++n === nr ? { error: { message: 'kaputt' } } : null) })
+      const db = datenbank({ ...daten(), tenant_einstellungen: [{ tenant_id: T, journal_ab: '2026-12-01' }], kellerbuch_buchungen: [] }, { vorher: e => (e.tabelle === tab && e.art === 'select' && ++n === nr ? { error: { message: 'kaputt' } } : null) })
       await assert.rejects(rr.ladeRueckruf(db, T, start), new RegExp(`Rückruf-Liste: ${was} konnte nicht geladen werden \\(kaputt\\)`), `${tab} #${nr}`)
     }
   })

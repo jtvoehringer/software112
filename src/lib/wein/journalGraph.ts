@@ -116,6 +116,32 @@ export function vorgaengerChargen(zeilen: readonly JournalZeile[], bekannt: Read
 }
 
 /**
+ * KAN-277 (Rückruf-Liste): ein Schritt vorwärts – Kanten Quell-Charge → Ziel-Charge aller wirksamen Überträge (Umzug,
+ * Verschnitt, Produktion) und die Füllungen, in die eine Charge gebucht hat (Füllung, Lohnversektung).
+ */
+export function vorwaertsKanten(zeilen: readonly JournalZeile[]): { kanten: { von: string; nach: string }[]; fuellungen: { charge: string; fuellungId: string }[] } {
+  const wirksam = wirksameZeilen(zeilen)
+  const kanten = new Map<string, { von: string; nach: string }>()
+  const kante = (von: string | null, nach: string | null) => { if (von && nach && von !== nach) kanten.set(`${von}>${nach}`, { von, nach }) }
+  for (const g of gruppiere(wirksam.filter(istUebertragZeile)).values()) {
+    const quellen = g.filter(z => liter(z) < 0 && z.weinausbau_id)
+    const ziele = g.filter(z => liter(z) > 0 && z.weinausbau_id)
+    for (const q of quellen) {
+      kante(q.weinausbau_id, q.gegen_weinausbau_id)
+      for (const z of ziele) kante(q.weinausbau_id, z.weinausbau_id)
+    }
+    for (const z of ziele) kante(z.gegen_weinausbau_id, z.weinausbau_id)
+  }
+  const fuellungen = new Map<string, { charge: string; fuellungId: string }>()
+  for (const z of wirksam) {
+    if (z.fuellung_id && z.weinausbau_id && liter(z) < 0 && (z.buchungsart_code === 'FUELLUNG' || z.buchungsart_code === 'LNSKT')) {
+      fuellungen.set(`${z.weinausbau_id}>${z.fuellung_id}`, { charge: z.weinausbau_id, fuellungId: z.fuellung_id })
+    }
+  }
+  return { kanten: [...kanten.values()], fuellungen: [...fuellungen.values()] }
+}
+
+/**
  * Gruppen, deren übrige Zeilen nachzuladen sind: Überträge ohne Gegencharge an der Zeile (Umzug n:m, Zusatzvolumen
  * einer Produktion) – dort stehen die anderen Chargen nur in den Zeilen derselben Gruppe.
  */

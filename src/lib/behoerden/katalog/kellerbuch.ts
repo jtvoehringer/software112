@@ -82,7 +82,7 @@ export const KATALOG_KELLERBUCH = katalogGruppe('kellerbuch', {
     zugriff: 'mitglied',
     druckPfad: '/kellerbuch/rueckverfolgung/vorwaerts',
     rechtsgrundlage: 'Art. 18 VO (EG) 178/2002 (Rückverfolgbarkeit, Abnehmer je Stufe) – zu prüfen',
-    beschreibung: 'Von einem Los, einer Charge oder einer Pressung über Umzüge und Verschnitte bis zu den Abnehmern: Verkäufe, Tankverkäufe, Export; Endverbraucher summiert; Abgleich je Füllung.',
+    beschreibung: 'Von einem Los, einer Charge oder einer Pressung über Umzüge, Verschnitte und Produktionen bis zu den Abnehmern: Verkäufe, Tankverkäufe, Export; Endverbraucher summiert; Abgleich je Füllung.',
   },
   'blend-protokoll': {
     titel: 'Blend-Protokoll',
