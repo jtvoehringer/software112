@@ -12,16 +12,27 @@
 // Blend-Protokoll (Seite und CSV) und Rückverfolgung nutzen dieselben Funktionen.
 // UAT 23.10.2026: auch über Produktionen (KAN-118, produktionen/produktion_eingaenge) – sonst meldete der Abgleich der
 // Herkunftskarte (KAN-192) jeden Zugang durch Produktion als Abweichung.
+//
+// KAN-277 (15.12.2026): Mit eröffnetem Bewegungsjournal (tenant_einstellungen.journal_ab) kommen die Bewegungen aus dem
+// Journal (kellerbuch_buchungen, Übersetzung in journalGraph.ts) – damit zählen auch Lohnversektung, Verarbeitung,
+// Inventurdifferenzen und Zugänge durch Behandlung. Die Zeit vor dem Journalbeginn rechnet weiter der Lader aus den
+// Bewegungstabellen (ladeBewegungsgraphTabellen; Entscheidung Jörgen 15.12.2026, Variante A): Seine Ereignisse von vor
+// der Eröffnung laufen mit, der Übertrag der Eröffnung setzt den Bestand der Charge bei gleicher Mischung auf den
+// Ist-Bestand. Ohne Journal bleibt alles beim Lader aus den Tabellen.
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- Projektkonvention (supabase.from('…') as any), siehe CLAUDE.md */
 import { momentaufnahmeAnwenden } from '../stammdaten/momentaufnahme'
-import { alle } from '@/lib/supabase/alle'
+import { alle, inBloecken } from '@/lib/supabase/alle'
 import { ohneStornierteVerschnitte } from '@/lib/kellerbuch/stornoFilter'
 import {
   zusammensetzung, zusammensetzungEntnahme, type Ereignis, type Herkunftsanteil, type HerkunftInfo, type HerkunftLiter,
   type Zusammensetzung,
 } from './mischungsrechnung'
 import { AktionsFehler } from '@/lib/fehler'
+import {
+  JOURNAL_GRAPH_SPALTEN, QUELLE_EROEFFNUNG, journalEreignisse, offeneGruppen, vorgaengerChargen, wirksameZeilen,
+  type JournalZeile,
+} from './journalGraph'
 
 type R = Record<string, any>
 
@@ -81,11 +92,187 @@ export type GraphLesezeile = { key: string; zeile: R; pressung: R; weinausbauId:
 
 export type Bewegungsgraph = { ereignisse: Ereignis[]; chargen: Map<string, R>; warnungen: string[]; lesezeilen: GraphLesezeile[] }
 
+const WA_SPALTEN = 'id, name, rebsorte, jahrgang, menge_liter, ist_eroeffnungsbestand, anfangsbestand_liter, storniert_am, created_at, kmw, oechsle, mostgewicht_einheit'
+const PB_SPALTEN = `id, menge_liter, weinausbau_id,
+          pressung:pressung_id(id, datum, erstellt_am, tenant_id, jahrgang_id, lese_id, storniert_am, jahrgang:jahrgang_id(jahrgang),
+            pressung_weingaerten(id, trauben_kg, rebsorte, ernte_datum, kmw, oechsle, mostgewicht_einheit, zukauf_posten_id, weingarten_id, grundstueck_id, storniert_am,
+              weingarten:weingarten_id(id, name, ama_feldnummer, lage:lage_id(amtliche_ried)), grundstueck:grundstueck_id(gst_nr, katastralgemeinde, ama_feldnummer)))`
+const ZK_SPALTEN = 'id, datum, erstellt_am, menge, rebsorte, jahrgang, kmw, oechsle, mostgewicht_einheit, ziel_weinausbau_id, partner_daten, lieferant_firma:firmen!lieferant_firma_id(name), lieferant_kontakt:kontakte!lieferant_kontakt_id(vorname, nachname)'
+
+/** Eröffnungsbestand einer Charge (Altsystem): Sorte, Jahrgang und Mostgewicht der Charge */
+function herkunftEroeffnung(c: R, l: number): HerkunftLiter {
+  return { key: `eb:${c.id}`, liter: l, info: info({ typ: 'eroeffnungsbestand', rebsorte: c.rebsorte ?? null, jahrgang: c.jahrgang ?? null, ...mg(c) }) }
+}
+
+/** Mostzeile einer Pressung (pressung_behaelter samt Pressung): `liter` nach kg auf die Traubenzeilen; merkt die Lesezeilen */
+function herkunftPressung(b: R, liter: number, lesezeilen: Map<string, GraphLesezeile>): HerkunftLiter[] {
+  const p = b.pressung as R
+  const zeilen = (p.pressung_weingaerten ?? []) as R[]
+  const jahrgang = (p.jahrgang as R | null)?.jahrgang != null ? Number((p.jahrgang as R).jahrgang) : null
+  const kgGesamt = zeilen.reduce((s, z) => s + num(z.trauben_kg), 0)
+  if (zeilen.length === 0) return [{ key: `pressung-unbekannt:${p.id}`, liter, info: info({ typ: 'pressung', jahrgang }) }]
+  return zeilen.map(z => {
+    const anteil = kgGesamt > 0 ? num(z.trauben_kg) / kgGesamt : 1 / zeilen.length
+    const w = z.weingarten as R | null, g = z.grundstueck as R | null
+    const jg = jahrgang ?? (z.ernte_datum ? Number(String(z.ernte_datum).slice(0, 4)) : null)
+    if (z.id && !lesezeilen.has(String(z.id))) {
+      lesezeilen.set(String(z.id), {
+        key: z.zukauf_posten_id ? `zukauf-trauben:${z.zukauf_posten_id}` : `pressung:${w?.name ?? '?'}:${g?.gst_nr ?? '?'}:${z.rebsorte ?? '?'}:${jg ?? '?'}`,
+        zeile: z, pressung: p, weinausbauId: b.weinausbau_id,
+      })
+    }
+    if (z.zukauf_posten_id) {
+      return { key: `zukauf-trauben:${z.zukauf_posten_id}`, liter: liter * anteil,
+        info: info({ typ: 'zukauf', rebsorte: z.rebsorte ?? null, jahrgang: jg, ernte_datum: z.ernte_datum ?? null, zukauf_von: 'Trauben-Zukauf', ...mg(z) }) }
+    }
+    return {
+      key: `pressung:${w?.name ?? '?'}:${g?.gst_nr ?? '?'}:${z.rebsorte ?? '?'}:${jg ?? '?'}`,
+      liter: liter * anteil,
+      info: info({
+        typ: 'pressung', rebsorte: z.rebsorte ?? null, jahrgang: jg, weingarten_name: w?.name ?? null,
+        ried: ((w?.lage as R | null)?.amtliche_ried as string | null | undefined) ?? null,
+        gst_nr: g?.gst_nr ?? null, katastralgemeinde: g?.katastralgemeinde ?? null,
+        ...(w?.ama_feldnummer || g?.ama_feldnummer ? { feldstueck: (w?.ama_feldnummer as string | null) ?? null, schlag: (g?.ama_feldnummer as string | null) ?? null } : {}),   // KAN-46
+        ernte_datum: z.ernte_datum ?? null, ...mg(z),
+      }),
+    }
+  })
+}
+
+/** Zukauf Wein/Most (zukauf_posten) in eine Charge */
+function herkunftZukauf(z: R, l: number): HerkunftLiter[] {
+  const von = lieferant(z)
+  return [{ key: `zukauf:${von ?? '?'}:${z.rebsorte ?? '?'}:${z.jahrgang ?? '?'}`, liter: l,
+    info: info({ typ: 'zukauf', rebsorte: z.rebsorte ?? null, jahrgang: z.jahrgang ?? null, ernte_datum: z.datum ?? null, zukauf_von: von, ...mg(z) }) }]
+}
+
 /**
- * Alle Bewegungen der Chargen `startIds` und ihrer Vorgänger (rückwärts über Umzug und Verschnitt).
- * Ereignis-IDs sind je Quelle eindeutig (Tabelle:ID), damit mehrfach gefundene Bewegungen nur einmal zählen.
+ * Bewegungen der Chargen `startIds` und ihrer Vorgänger – mit eröffnetem Bewegungsjournal aus dem Journal (KAN-277),
+ * sonst aus den Bewegungstabellen.
  */
 export async function ladeBewegungsgraph(supabase: any, tenantId: string, startIds: readonly string[]): Promise<Bewegungsgraph> {
+  const { data, error } = await (supabase.from('tenant_einstellungen') as any).select('journal_ab').eq('tenant_id', tenantId).maybeSingle()
+  if (error) throw new AktionsFehler(`Blend-Protokoll: Journalbeginn konnte nicht geladen werden (${error.message ?? 'unbekannter Fehler'})`)
+  const journalAb = tagVon((data as R | null)?.journal_ab)
+  return journalAb ? ladeBewegungsgraphJournal(supabase, tenantId, startIds, journalAb) : ladeBewegungsgraphTabellen(supabase, tenantId, startIds)
+}
+
+const zeitpunkt = (v: string | null | undefined): number => (v ? Date.parse(v) : NaN)
+
+/**
+ * KAN-277: Bewegungsgraph aus dem Bewegungsjournal. Rückwärts von den Startchargen über die Überträge des Journals; die
+ * Herkunft der Wurzeln (Lese, Zukauf, Eröffnungsbestand) kommt aus der Quelle der Journalzeile. Chargen von vor der
+ * Eröffnung des Journals bringen ihre Vorgeschichte aus den Bewegungstabellen mit.
+ */
+export async function ladeBewegungsgraphJournal(supabase: any, tenantId: string, startIds: readonly string[], journalAb: string): Promise<Bewegungsgraph> {
+  const chargen = new Map<string, R>()
+  const warnungen: string[] = []
+  const lesezeilen = new Map<string, GraphLesezeile>()
+  const zeilen = new Map<string, JournalZeile>()
+  const gruppenGeladen = new Set<string>()
+  const bekannt = new Set<string>(startIds)
+  const inBl = async (ids: readonly string[], abfrage: (b: string[]) => any, was: string): Promise<R[]> => {
+    const { data, error } = await inBloecken<R>([...ids], b => alle<R>(abfrage(b)))
+    if (error) throw new AktionsFehler(`Blend-Protokoll: ${was} konnte nicht geladen werden (${error.message ?? 'unbekannter Fehler'})`)
+    return data
+  }
+  const journal = () => (supabase.from('kellerbuch_buchungen') as any).select(JOURNAL_GRAPH_SPALTEN).eq('tenant_id', tenantId).eq('bestand', 'offen')
+
+  let frontier = [...bekannt]
+  while (frontier.length > 0) {
+    const ids = frontier
+    const [wa, jz] = await Promise.all([
+      inBl(ids, b => (supabase.from('weinausbau') as any).select(WA_SPALTEN).eq('tenant_id', tenantId).in('id', b).order('id'), 'Chargen'),
+      inBl(ids, b => journal().in('weinausbau_id', b).order('id'), 'Bewegungsjournal'),
+    ])
+    for (const c of wa) chargen.set(c.id, c)
+    for (const z of jz) zeilen.set(z.id, z as JournalZeile)
+    // Umzug n:m, Zusatzvolumen einer Produktion: die übrigen Zeilen der Gruppe
+    const gruppen = offeneGruppen(jz as JournalZeile[], gruppenGeladen)
+    if (gruppen.length > 0) {
+      for (const g of gruppen) gruppenGeladen.add(g)
+      for (const z of await inBl(gruppen, b => journal().in('gruppe_id', b).order('id'), 'Bewegungsjournal')) zeilen.set(z.id, z as JournalZeile)
+    }
+    frontier = []
+    for (const c of vorgaengerChargen([...zeilen.values()], bekannt)) {
+      if (bekannt.size >= MAX_CHARGEN) break
+      bekannt.add(c); frontier.push(c)
+    }
+  }
+  if (bekannt.size >= MAX_CHARGEN) warnungen.push(`Mehr als ${MAX_CHARGEN} vorgelagerte Chargen – die Herkunft ist nur teilweise aufgelöst.`)
+
+  // Wurzeln: Mostzeilen der Pressungen und Zukäufe, auf die das Journal verweist
+  const wirksam = wirksameZeilen([...zeilen.values()])
+  const pbIds = [...new Set(wirksam.filter(z => z.quelle_tabelle === 'pressung_behaelter' && z.quelle_id).map(z => z.quelle_id as string))]
+  const zkIds = [...new Set(wirksam.filter(z => z.zukauf_posten_id && (z.buchungsart_code === 'ZK_MOST' || z.buchungsart_code === 'ZK_FASS')).map(z => z.zukauf_posten_id as string))]
+  const [pb, zk, eroeffnung] = await Promise.all([
+    // pressung_behaelter ohne tenant_id – Mandant über die Pressung
+    inBl(pbIds, b => (supabase.from('pressung_behaelter') as any).select(PB_SPALTEN).in('id', b).is('storniert_am', null).order('id'), 'Pressungen'),   // KAN-148 C1c: stornierte Mostzeilen sind keine Herkunft
+    inBl(zkIds, b => (supabase.from('zukauf_posten') as any).select(ZK_SPALTEN).eq('tenant_id', tenantId).in('id', b).order('id'), 'Zukäufe'),
+    // Zeitpunkt der Eröffnung des Journals (journal_eroeffnen): davor liegt die Vorgeschichte
+    liste(journal().eq('quelle_tabelle', QUELLE_EROEFFNUNG).order('erstellt_am').order('id').limit(1), 'Bewegungsjournal'),
+  ])
+  const pbMap = new Map(pb.filter(b => (b.pressung as R | null)?.tenant_id === tenantId).map(b => [String(b.id), b]))
+  const zkMap = new Map(zk.map(z => [String(z.id), z]))
+  // Ohne Eröffnung ist das Journal rückbefüllt (oder der Betrieb hat leer begonnen): Die Zeilen der ersten Buchung tragen
+  // alle denselben Zeitpunkt und keine Uhrzeit des Vorgangs – ihre Reihenfolge am selben Tag kennen nur die Tabellen.
+  // Bis einschließlich dieses Zeitpunkts gelten deshalb die Bewegungstabellen, erst danach das Journal.
+  const rueckbefuellt = eroeffnung.length === 0
+  const erste = rueckbefuellt ? await liste(journal().order('erstellt_am').order('id').limit(1), 'Bewegungsjournal') : eroeffnung
+  const eroeffnetAm = (erste[0]?.erstellt_am as string | null | undefined) ?? null
+  const vorGrenze = (v: string | null | undefined): boolean => {
+    const t = zeitpunkt(v), g = zeitpunkt(eroeffnetAm)
+    return rueckbefuellt ? t <= g : t < g
+  }
+
+  // Vorgeschichte (Variante A): Chargen, die es vor der Eröffnung schon gab, mit ihren Bewegungen aus den Tabellen
+  const vorIds = [...chargen.values()]
+    .filter(c => (eroeffnetAm && c.created_at ? vorGrenze(c.created_at) : tagVon(c.created_at) < journalAb))
+    .map(c => String(c.id))
+  const vorher: Ereignis[] = []
+  if (vorIds.length > 0) {
+    const v = await ladeBewegungsgraphTabellen(supabase, tenantId, vorIds)
+    for (const [id, c] of v.chargen) if (!chargen.has(id)) chargen.set(id, c)
+    for (const l of v.lesezeilen) if (l.zeile.id && !lesezeilen.has(String(l.zeile.id))) lesezeilen.set(String(l.zeile.id), l)
+    warnungen.push(...v.warnungen.filter(w => !warnungen.includes(w)))
+    for (const e of v.ereignisse) {
+      // nur, was vor der Eröffnung erfasst wurde – alles danach steht im Journal
+      const davor = eroeffnetAm && e.erfasst ? vorGrenze(e.erfasst) : e.datum < journalAb
+      if (!davor) continue
+      // vor den Übertrag der Eröffnung einreihen (der steht am Journalbeginn)
+      vorher.push(e.datum >= journalAb && !rueckbefuellt ? { ...e, datum: journalAb, erfasst: e.erfasst && eroeffnetAm && e.erfasst < eroeffnetAm ? e.erfasst : '' } : e)
+    }
+  }
+
+  // rückbefüllt: Storno-Paare zuerst auflösen, dann nur, was nach der Rückbefüllung gebucht wurde
+  const journalZeilen = rueckbefuellt && eroeffnetAm ? wirksam.filter(z => zeitpunkt(z.erstellt_am) > zeitpunkt(eroeffnetAm)) : [...zeilen.values()]
+  const ausJournal = journalEreignisse(journalZeilen, {
+    pressung: (id, g) => {
+      const b = pbMap.get(id)
+      return b ? herkunftPressung(b, g.reduce((s, z) => s + num(z.menge_liter), 0), lesezeilen) : null
+    },
+    zukauf: (z, l) => {
+      const zp = z.zukauf_posten_id ? zkMap.get(z.zukauf_posten_id) : undefined
+      return zp ? herkunftZukauf(zp, l) : null
+    },
+    eroeffnung: (z, l) => {
+      const c = z.weinausbau_id ? chargen.get(z.weinausbau_id) : undefined
+      return c ? herkunftEroeffnung(c, l) : null
+    },
+  })
+  // Eine Buchung von vor der Eröffnung, die danach geändert wurde, steht in beiden Quellen – IDs eindeutig halten.
+  // Rückbefüllt führt die Tabelle den geänderten Stand schon, die Journalzeilen dazu wären doppelt.
+  const ids = new Set(vorher.map(e => e.id))
+  const ereignisse = [...vorher, ...ausJournal.filter(e => !rueckbefuellt || !ids.has(e.id)).map(e => (ids.has(e.id) ? { ...e, id: `${e.id}:journal` } : e))]
+  return { ereignisse, chargen, warnungen, lesezeilen: [...lesezeilen.values()] }
+}
+
+/**
+ * Alle Bewegungen der Chargen `startIds` und ihrer Vorgänger (rückwärts über Umzug und Verschnitt) aus den
+ * Bewegungstabellen – Betriebe ohne Journal, Vorgeschichte vor dem Journalbeginn und Abgleich der Herkunftskarte.
+ * Ereignis-IDs sind je Quelle eindeutig (Tabelle:ID), damit mehrfach gefundene Bewegungen nur einmal zählen.
+ */
+export async function ladeBewegungsgraphTabellen(supabase: any, tenantId: string, startIds: readonly string[]): Promise<Bewegungsgraph> {
   const ereignisse = new Map<string, Ereignis>()
   const chargen = new Map<string, R>()
   const warnungen: string[] = []
@@ -158,7 +345,7 @@ export async function ladeBewegungsgraph(supabase: any, tenantId: string, startI
       if (l <= 0) continue
       ereignisse.set(`eb:${c.id}`, {
         art: 'zugang', id: `eb:${c.id}`, datum: '', erfasst: ts(c.created_at), charge: c.id,
-        herkunft: [{ key: `eb:${c.id}`, liter: l, info: info({ typ: 'eroeffnungsbestand', rebsorte: c.rebsorte ?? null, jahrgang: c.jahrgang ?? null, ...mg(c) }) }],
+        herkunft: [herkunftEroeffnung(c, l)],
       })
     }
 
@@ -168,50 +355,14 @@ export async function ladeBewegungsgraph(supabase: any, tenantId: string, startI
       if (!p || p.tenant_id !== tenantId || !b.weinausbau_id) continue
       const liter = num(b.menge_liter)
       if (liter <= 0) continue
-      const zeilen = (p.pressung_weingaerten ?? []) as R[]
-      const jahrgang = (p.jahrgang as R | null)?.jahrgang != null ? Number((p.jahrgang as R).jahrgang) : null
-      const kgGesamt = zeilen.reduce((s, z) => s + num(z.trauben_kg), 0)
-      const herkunft: HerkunftLiter[] = zeilen.length === 0
-        ? [{ key: `pressung-unbekannt:${p.id}`, liter, info: info({ typ: 'pressung', jahrgang }) }]
-        : zeilen.map(z => {
-          const anteil = kgGesamt > 0 ? num(z.trauben_kg) / kgGesamt : 1 / zeilen.length
-          const w = z.weingarten as R | null, g = z.grundstueck as R | null
-          const jg = jahrgang ?? (z.ernte_datum ? Number(String(z.ernte_datum).slice(0, 4)) : null)
-          if (z.id && !lesezeilen.has(String(z.id))) {
-            lesezeilen.set(String(z.id), {
-              key: z.zukauf_posten_id ? `zukauf-trauben:${z.zukauf_posten_id}` : `pressung:${w?.name ?? '?'}:${g?.gst_nr ?? '?'}:${z.rebsorte ?? '?'}:${jg ?? '?'}`,
-              zeile: z, pressung: p, weinausbauId: b.weinausbau_id,
-            })
-          }
-          if (z.zukauf_posten_id) {
-            return { key: `zukauf-trauben:${z.zukauf_posten_id}`, liter: liter * anteil,
-              info: info({ typ: 'zukauf', rebsorte: z.rebsorte ?? null, jahrgang: jg, ernte_datum: z.ernte_datum ?? null, zukauf_von: 'Trauben-Zukauf', ...mg(z) }) }
-          }
-          return {
-            key: `pressung:${w?.name ?? '?'}:${g?.gst_nr ?? '?'}:${z.rebsorte ?? '?'}:${jg ?? '?'}`,
-            liter: liter * anteil,
-            info: info({
-              typ: 'pressung', rebsorte: z.rebsorte ?? null, jahrgang: jg, weingarten_name: w?.name ?? null,
-              ried: ((w?.lage as R | null)?.amtliche_ried as string | null | undefined) ?? null,
-              gst_nr: g?.gst_nr ?? null, katastralgemeinde: g?.katastralgemeinde ?? null,
-              ...(w?.ama_feldnummer || g?.ama_feldnummer ? { feldstueck: (w?.ama_feldnummer as string | null) ?? null, schlag: (g?.ama_feldnummer as string | null) ?? null } : {}),   // KAN-46
-              ernte_datum: z.ernte_datum ?? null, ...mg(z),
-            }),
-          }
-        })
-      ereignisse.set(`pb:${b.id}`, { art: 'zugang', id: `pb:${b.id}`, datum: tagVon(p.datum), erfasst: ts(p.erstellt_am), charge: b.weinausbau_id, herkunft })
+      ereignisse.set(`pb:${b.id}`, { art: 'zugang', id: `pb:${b.id}`, datum: tagVon(p.datum), erfasst: ts(p.erstellt_am), charge: b.weinausbau_id, herkunft: herkunftPressung(b, liter, lesezeilen) })
     }
 
     // Zukauf (Wein/Most)
     for (const z of zk) {
       const l = num(z.menge)
       if (l <= 0) continue
-      const von = lieferant(z)
-      ereignisse.set(`zk:${z.id}`, {
-        art: 'zugang', id: `zk:${z.id}`, datum: tagVon(z.datum), erfasst: ts(z.erstellt_am), charge: z.ziel_weinausbau_id,
-        herkunft: [{ key: `zukauf:${von ?? '?'}:${z.rebsorte ?? '?'}:${z.jahrgang ?? '?'}`, liter: l,
-          info: info({ typ: 'zukauf', rebsorte: z.rebsorte ?? null, jahrgang: z.jahrgang ?? null, ernte_datum: z.datum ?? null, zukauf_von: von, ...mg(z) }) }],
-      })
+      ereignisse.set(`zk:${z.id}`, { art: 'zugang', id: `zk:${z.id}`, datum: tagVon(z.datum), erfasst: ts(z.erstellt_am), charge: z.ziel_weinausbau_id, herkunft: herkunftZukauf(z, l) })
     }
 
     // Umzüge: n:m-Batches gesammelt, Einzelzeilen direkt; Schwund als Abgang
