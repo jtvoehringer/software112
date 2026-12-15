@@ -6,6 +6,7 @@ import { createAktivitaet, moveAktivitaet, updateAktivitaet, updatePipelineEintr
 import { AKTIVITAET_ARTEN } from '@/lib/crm/types'
 import { X, Lock, Pencil, Calendar, Check, Trash2 } from 'lucide-react'
 import { PrivatSchloss } from '@/components/PrivatSchloss'
+import { mehrtaegigBalken, mehrtaegigZeile } from '@/lib/crm/mehrtaegig'
 import { fehlerText } from '@/lib/fehler'
 import { useDialog } from '@/components/ui/useDialog'
 import { tastaturBedienbar } from '@/lib/ui/tastatur'
@@ -648,7 +649,8 @@ function ZeitachseView({
             )
           })}
         </div>
-        {/* ── Multi-Day-Balken (Urlaub / Abwesenheit) ── */}
+        {/* ── Mehrtägige ganztägige Einträge als Balken: Urlaub, Abwesenheit und jeder andere mehrtägige Termin (z. B. Messe).
+            Die Zeile hieß fest „urlaub“ – ein mehrtägiger Termin sah damit wie Urlaub aus (Befund Jörgen 15.12.2026). ── */}
         {multiDayGanztags.length > 0 && (() => {
           const weekStartStr = toDateStr(days[0])
           const weekEndStr   = toDateStr(days[6])
@@ -658,7 +660,7 @@ function ZeitachseView({
             <div className="relative border-b border-s112-border/60" style={{ height: `${totalH}px` }}>
               {/* Label links */}
               <div className="absolute left-0 top-0 h-full w-[52px] bg-s112-bg border-r border-s112-border z-10 flex items-end justify-end pb-1 pr-1">
-                <span className="text-[10px] text-s112-tertiary leading-none">urlaub</span>
+                <span className="text-[10px] text-s112-tertiary leading-none">{mehrtaegigZeile(multiDayGanztags)}</span>
               </div>
               {/* Spalten-Trennlinien */}
               {days.map((_, i) => (
@@ -674,26 +676,27 @@ function ZeitachseView({
                 if (startIdx < 0 || endIdx < 0) return null
                 const spanDays = endIdx - startIdx + 1
                 const colW = '((100% - 52px) / 7)'
-                const isUrlaub    = e.art === 'urlaub'
+                const balken      = mehrtaegigBalken(e.art)
                 const startsEarly = e.datum < weekStartStr
                 const endsLate    = (e.bis_datum ?? e.datum) > weekEndStr
                 const br = startsEarly && endsLate ? '0' : startsEarly ? '0 4px 4px 0' : endsLate ? '4px 0 0 4px' : '4px'
                 return (
                   <div key={e.id}
                     onClick={() => zeigeEintrag(e)} {...tastaturBedienbar(() => zeigeEintrag(e))}
-                    title={`${isUrlaub ? 'Urlaub' : 'Abwesenheit'}${e.titel ? `: ${e.titel}` : ''}`}
+                    title={balken.vorsatz ? `${balken.vorsatz}${e.titel ? `: ${e.titel}` : ''}` : e.titel}
                     className="absolute flex items-center gap-1 px-2 overflow-hidden cursor-pointer hover:opacity-80 z-20 text-white text-[10px] font-semibold select-none"
                     style={{
                       top:             `${2 + barIdx * barH}px`,
                       height:          `${barH - 2}px`,
                       left:            `calc(52px + ${startIdx} * ${colW}${startsEarly ? '' : ' + 2px'})`,
                       width:           `calc(${spanDays} * ${colW}${endsLate ? '' : ' - 4px'})`,
-                      backgroundColor: isUrlaub ? '#D9A441' : '#99999D',
+                      backgroundColor: balken.farbe,
                       borderRadius:    br,
                     }}
                   >
                     {startsEarly && <span className="mr-0.5 opacity-70 shrink-0">◀</span>}
-                    <span className="truncate">{e.titel ?? (isUrlaub ? 'Urlaub' : 'Abwesenheit')}</span>
+                    {e.ist_privat && <PrivatSchloss size={10} />}
+                    <span className="truncate">{e.titel || balken.vorsatz || 'Termin'}</span>
                     {endsLate && <span className="ml-0.5 opacity-70 shrink-0">▶</span>}
                   </div>
                 )
