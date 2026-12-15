@@ -1,5 +1,7 @@
 // @ts-expect-error TS5097 – Pfad mit .ts-Endung, damit Node die Datei in den Tests ohne Bundler lädt
 import { rund } from '../zahl/runden.ts'
+// @ts-expect-error TS5097 – Pfad mit .ts-Endung, damit Node die Datei in den Tests ohne Bundler lädt
+import { vergleicheEreignisse, type Ereignis } from '../wein/mischungsrechnung.ts'
 // ── Behandlungskennzahlen je Charge für die BKI-Schnittstelle (KAN-276, 10.10.2026) ──────────────────────────
 //
 // Die Blätter Lagerstand, Lagerbewegungen, RV zum Eingang und RV zum Ausgang führen je Posten die Spalten Anreicherung
@@ -18,9 +20,12 @@ import { rund } from '../zahl/runden.ts'
 //      Liter. Mengen, die
 //      schon je Volumen erfasst sind (g/l, kg/hl), gehen direkt ein. Konzentrierung und Alkoholkorrektur nur aus Mengen in
 //      % bzw. %vol.
-//   B3 Kumuliert: Summe der Werte aller Behandlungen der Charge bis zum Datum. Behandlungen von Vorgänger-Chargen (vor
-//      einem Umzug in eine neue Charge oder einem Verschnitt) werden nicht vererbt – das folgt mit der Genealogie aus dem
-//      Bewegungsjournal (2027, KAN-276 Punkt 1).
+//   B3 Kumuliert: Summe der Werte aller Behandlungen der Charge bis zum Datum. Seit KAN-277 (Entscheidung Jörgen
+//      15.12.2026) vererbt: Bei Umzug, Verschnitt und Produktion bringt die Quelle ihre bis dahin kumulierten Kennzahlen
+//      mit, das Ziel trägt danach den nach Litern gewichteten Mittelwert aus eigenem Bestand und Zugang
+//      (`kennzahlenVererbt`, Bewegungen aus dem Bewegungsgraphen der Mischungsrechnung). Zugänge ohne Behandlung (Lese,
+//      Zukauf, Zusatzvolumen einer Produktion) verdünnen, Abgänge und Bestandskorrekturen ändern die Kennzahl nicht.
+//      Konzentrierung % und Alkoholkorrektur %vol werden ebenso gemittelt (Näherung). Offen bei der BKI (KAN-38).
 //   B4 Stornierte Behandlungen und stornierte Stoffbuchungen zählen nicht.
 
 export type KennzahlArt = 'anreicherung' | 'suessung' | 'konzentrierung' | 'entsaeuerung' | 'saeuerung' | 'alkoholkorrektur'
@@ -44,6 +49,8 @@ export type KennzahlBehandlung = {
   stoffEinheit?: string | null
   /** verwendete Stoffmenge (positiv) */
   stoffMenge?: number | null
+  /** Erfassungszeitpunkt – Reihenfolge gegenüber Bewegungen desselben Tages (KAN-277) */
+  erfasst?: string | null
 }
 
 /** B2: Dichte für Liter-Stoffe (RTK flüssig, KTM ≈ 65 °Brix) */
@@ -137,6 +144,88 @@ export function kennzahlenIndex(behandlungen: readonly KennzahlBehandlung[]): (w
   return (id, bis) => (id ? kennzahlenBis(je.get(id) ?? [], id, bis) : { ...LEER })
 }
 
+const EPS = 1e-9
+
+/**
+ * KAN-277 (B3): Kennzahlen je Charge und Datum mit Vererbung über die Bewegungen (Ereignisse des Bewegungsgraphen).
+ * Je Charge laufen Bestand und Kennzahlen mit: Eine Behandlung zählt ihren Wert dazu; ein Übertrag mischt den Zugang
+ * (Mittel der Quellen, bei Zusatzvolumen verdünnt) nach Litern in das Ziel; ein Zugang mit eigener Herkunft verdünnt.
+ * Abfrage wie `kennzahlenIndex`: Stand nach allen Bewegungen und Behandlungen bis einschließlich `bis`.
+ */
+export function kennzahlenVererbt(behandlungen: readonly KennzahlBehandlung[], ereignisse: readonly Ereignis[]): (weinausbauId: string | null | undefined, bis: string | null) => Behandlungskennzahlen {
+  type Stand = { liter: number; k: Record<KennzahlArt, number> }
+  const null6 = (): Record<KennzahlArt, number> => ({ anreicherung: 0, suessung: 0, konzentrierung: 0, entsaeuerung: 0, saeuerung: 0, alkoholkorrektur: 0 })
+  const stand = new Map<string, Stand>()
+  const verlauf = new Map<string, { datum: string; k: Record<KennzahlArt, number> }[]>()
+  const von = (c: string) => { let s = stand.get(c); if (!s) { s = { liter: 0, k: null6() }; stand.set(c, s) } return s }
+  const merke = (c: string, datum: string) => {
+    const v = verlauf.get(c) ?? verlauf.set(c, []).get(c)!
+    const k = { ...von(c).k }
+    if (v.length && v[v.length - 1].datum === datum) v[v.length - 1].k = k; else v.push({ datum, k })
+  }
+  /** `liter` mit den Kennzahlen `k` in die Charge mischen */
+  const mische = (c: string, liter: number, k: Record<KennzahlArt, number> | null) => {
+    if (liter <= EPS) return
+    const s = von(c)
+    const alt = Math.max(s.liter, 0)
+    for (const a of KENNZAHL_ARTEN) s.k[a] = (s.k[a] * alt + (k ? k[a] : 0) * liter) / (alt + liter)
+    s.liter = alt + liter
+  }
+  type Schritt = { datum: string; erfasst: string; e?: Ereignis; b?: KennzahlBehandlung }
+  const schritte: Schritt[] = [
+    ...ereignisse.map((e): Schritt => ({ datum: e.datum, erfasst: e.erfasst ?? '9999', e })),
+    ...behandlungen.map((b): Schritt => ({ datum: b.datum, erfasst: b.erfasst ?? '9999', b })),
+  ].sort((x, y) => {
+    if (x.e && y.e) return vergleicheEreignisse(x.e, y.e)
+    if (x.datum !== y.datum) return x.datum < y.datum ? -1 : 1
+    if (x.erfasst !== y.erfasst) return x.erfasst < y.erfasst ? -1 : 1
+    // gleicher Zeitpunkt: Bewegung vor Behandlung
+    return x.e ? -1 : y.e ? 1 : (x.b!.id < y.b!.id ? -1 : x.b!.id > y.b!.id ? 1 : 0)
+  })
+  for (const { datum, e: ev, b } of schritte) {
+    const e = ev as Ereignis
+    if (b) {
+      const art = kennzahlArt(b)
+      const w = art ? kennzahlWert(b, art) : null
+      if (!art || w == null) continue
+      von(b.weinausbauId).k[art] += w
+      merke(b.weinausbauId, datum)
+    } else if (e.art === 'zugang') {
+      mische(e.charge, e.herkunft.reduce((s, h) => s + h.liter, 0), null)
+      merke(e.charge, datum)
+    } else if (e.art === 'abgang') {
+      von(e.charge).liter -= e.liter
+    } else if (e.art === 'korrektur') {
+      const s = von(e.charge)
+      s.liter = e.modus === 'soll' ? e.liter : s.liter + e.liter
+    } else if (e.art === 'uebertrag') {
+      let pool = 0
+      const k = null6()
+      for (const q of e.quellen) {
+        if (q.liter <= EPS) continue
+        const s = von(q.charge)
+        for (const a of KENNZAHL_ARTEN) k[a] += s.k[a] * q.liter
+        pool += q.liter
+        s.liter -= q.liter
+      }
+      const ziel = e.ziele.reduce((s, z) => s + Math.max(z.liter, 0), 0)
+      // Zusatzvolumen (Produktion) verdünnt; Schwund beim Übertrag konzentriert nicht
+      const basis = Math.max(pool, ziel)
+      if (basis > EPS) for (const a of KENNZAHL_ARTEN) k[a] /= basis
+      for (const z of e.ziele) { mische(z.charge, z.liter, pool > EPS ? k : null); merke(z.charge, datum) }
+    }
+  }
+  return (id, bis) => {
+    const aus: Behandlungskennzahlen = { ...LEER }
+    const v = id ? verlauf.get(id) : undefined
+    if (!v) return aus
+    let letzter: Record<KennzahlArt, number> | null = null
+    for (const x of v) { if (bis && x.datum > bis) break; letzter = x.k }
+    if (letzter) for (const a of KENNZAHL_ARTEN) { const w = rund(letzter[a], 3); if (Math.abs(w) >= 0.0005) aus[a] = w }
+    return aus
+  }
+}
+
 /** Hinweise zu Behandlungen, die eine Kennzahl wären, aber keinen Wert ergeben */
 export function kennzahlHinweise(behandlungen: readonly KennzahlBehandlung[], mitSchaetzvolumen = 0): string[] {
   const unklar = behandlungen.filter(kennzahlUnklar).length
@@ -176,6 +265,7 @@ export function kennzahlBehandlungen(
       typName: str((b.typ as Record<string, unknown> | null)?.name) ?? str(b.typ_name_snapshot),
       menge: zahl(b.menge), einheit: str(b.einheit), volumenLiter: volumen(b.volumen_liter_ist, charge),
       stoffArt: str(stoff?.art), stoffEinheit: str(stoff?.einheit), stoffMenge: s ? Math.abs(zahl(s.menge) ?? 0) : null,
+      erfasst: str(b.created_at),
     }
     if (!(zahl(b.volumen_liter_ist) ?? 0) && kennzahlArt(k)) mitSchaetzvolumen++
     liste.push(k)
@@ -189,6 +279,7 @@ export function kennzahlBehandlungen(
       id: `stoff:${s.id}`, weinausbauId: charge, datum: String(s.datum ?? '').slice(0, 10), typName: str(s.zweck),
       menge: null, einheit: null, volumenLiter: chargenLiter.get(charge) ?? null,
       stoffArt: str(stoff?.art), stoffEinheit: str(stoff?.einheit), stoffMenge: Math.abs(zahl(s.menge) ?? 0),
+      erfasst: str(s.erstellt_am),
     }
     if (kennzahlArt(k)) mitSchaetzvolumen++
     liste.push(k)
