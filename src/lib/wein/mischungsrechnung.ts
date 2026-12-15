@@ -61,9 +61,13 @@ export type Ereignis =
   // UAT 23.10.2026: Produktion (KAN-118) – Quellen = Wein je Quell-Charge, Ziel = neue Charge mit der ganzen Zielmenge
   // (Wein + Wasser/Saft/Aroma): die Zutaten verdünnen die Mischung der Quellen, die Anteile bleiben die des Weins.
   | (Basis & { art: 'uebertrag'; grund: 'umzug' | 'verschnitt' | 'produktion'; quellen: { charge: string; liter: number }[]; ziele: { charge: string; liter: number }[] })
+  // KAN-277: Bestandskorrektur ohne eigene Herkunft (Lader aus dem Bewegungsjournal) – 'plus' erhöht den Bestand um `liter`
+  // bei gleicher Mischung (Inventur-Mehrmenge, Zugang durch Behandlung), 'soll' setzt ihn bei gleicher Mischung auf `liter`
+  // (Übertrag bei Eröffnung des Journals: Ist-Bestand der Charge). Ist die Charge leer, kommt `ersatz` bzw. „unbekannt“.
+  | (Basis & { art: 'korrektur'; charge: string; liter: number; modus: 'plus' | 'soll'; ersatz?: { key: string; info: HerkunftInfo } | null })
 
 const EPS = 1e-9
-const RANG: Record<Ereignis['art'], number> = { zugang: 0, uebertrag: 1, abgang: 2 }
+const RANG: Record<Ereignis['art'], number> = { zugang: 0, uebertrag: 1, korrektur: 2, abgang: 3 }
 
 export function vergleicheEreignisse(a: Ereignis, b: Ereignis): number {
   if (a.datum !== b.datum) return a.datum < b.datum ? -1 : 1
@@ -150,6 +154,13 @@ export function simuliere(ereignisse: readonly Ereignis[], stichtag: string | nu
       const { teil, fehlt } = entnimm(von(e.charge), e.liter)
       fehl(e.charge, fehlt)
       entnahmen.set(e.id, { charge: e.charge, bezug: e.bezug ?? null, teil })
+    } else if (e.art === 'korrektur') {
+      const m = von(e.charge)
+      const ist = summe(m)
+      const soll = e.modus === 'soll' ? e.liter : ist + e.liter
+      if (soll <= EPS) { if (e.modus === 'soll') m.clear(); continue }
+      if (ist <= EPS) { hinzu(m, e.ersatz?.key ?? `unbekannt:${e.id}`, soll, e.ersatz?.info ?? UNBEKANNT); continue }
+      for (const v of m.values()) v.liter *= soll / ist
     } else {
       const pool: Mischung = new Map()
       for (const q of e.quellen) {

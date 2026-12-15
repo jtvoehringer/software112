@@ -7,7 +7,7 @@ import { ladeJournalBeginn } from '@/lib/kellerbuch/journal'
 import {
   vergleicheHerkunft, verdichteHerkunft, zugaengeLautRechnung, HERKUNFT_TOLERANZ_LITER, type HerkunftKante, type HerkunftZeile,
 } from '@/lib/kellerbuch/herkunft'
-import { ladeBewegungsgraph } from '@/lib/wein/blendKomposition'
+import { ladeBewegungsgraphTabellen } from '@/lib/wein/blendKomposition'
 import { alle } from '@/lib/supabase/alle'
 import { AktionsFehler } from '@/lib/fehler'
 
@@ -58,7 +58,8 @@ export default async function HerkunftJournalKarte({ supabase, tenantId, chargeI
   if (!beginn) return null
   const [zeilen, graph] = await Promise.all([
     ladeHerkunftZeilen(supabase, tenantId, chargeId),
-    ladeBewegungsgraph(supabase, tenantId, [chargeId]),
+    // KAN-277: Die Mischungsrechnung liest selbst aus dem Journal – der Abgleich läuft gegen die Bewegungstabellen
+    ladeBewegungsgraphTabellen(supabase, tenantId, [chargeId]),
   ])
   const v = verdichteHerkunft(zeilen, chargeId)
   const abweichungen = vergleicheHerkunft(v.vorgaenger, zugaengeLautRechnung(graph.ereignisse, chargeId, beginn))
@@ -98,14 +99,14 @@ export default async function HerkunftJournalKarte({ supabase, tenantId, chargeI
         <Tabelle titel="Zugänge aus Chargen" kanten={v.vorgaenger} name={k => chargeName(k.chargeId)} />
         <Tabelle titel="Abgänge an Chargen und Füllungen" kanten={v.nachfolger} name={nachName} />
         {abweichungen.length === 0 ? (
-          <p className="text-xs text-s112-muted">Abgleich mit der Mischungsrechnung: Zugänge je Quell-Charge stimmen überein (Toleranz {fmtNum(HERKUNFT_TOLERANZ_LITER, 1)} l).</p>
+          <p className="text-xs text-s112-muted">Abgleich mit den Bewegungstabellen: Zugänge je Quell-Charge stimmen überein (Toleranz {fmtNum(HERKUNFT_TOLERANZ_LITER, 1)} l).</p>
         ) : (
           <div className="rounded-lg bg-s112-warn-bg text-s112-warn-fg px-4 py-3 text-sm space-y-1">
-            <p className="font-medium">Abgleich mit der Mischungsrechnung: {abweichungen.length} {abweichungen.length === 1 ? 'Abweichung' : 'Abweichungen'}</p>
+            <p className="font-medium">Abgleich mit den Bewegungstabellen: {abweichungen.length} {abweichungen.length === 1 ? 'Abweichung' : 'Abweichungen'}</p>
             <ul className="text-xs space-y-0.5">
               {abweichungen.map(a => (
                 <li key={a.chargeId}>
-                  {chargeName(a.chargeId)}: Journal {fmtNum(a.journal, 2)} l · Mischungsrechnung {fmtNum(a.rechnung, 2)} l (Differenz {a.differenz > 0 ? '+' : ''}{fmtNum(a.differenz, 2)} l)
+                  {chargeName(a.chargeId)}: Journal {fmtNum(a.journal, 2)} l · Bewegungstabellen {fmtNum(a.rechnung, 2)} l (Differenz {a.differenz > 0 ? '+' : ''}{fmtNum(a.differenz, 2)} l)
                 </li>
               ))}
             </ul>
