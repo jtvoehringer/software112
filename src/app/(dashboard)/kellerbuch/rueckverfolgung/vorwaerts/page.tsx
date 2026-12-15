@@ -79,7 +79,7 @@ export default async function RueckrufPage({ searchParams }: { searchParams: Pro
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
           <h1 className="text-2xl font-semibold text-s112-text">Rückverfolgung vorwärts – Rückruf-Liste</h1>
-          <p className="text-sm text-s112-muted">Von einem Los, einer Charge oder einer Pressung über Umzüge und Verschnitte bis zu den Abnehmern.</p>
+          <p className="text-sm text-s112-muted">Von einem Los, einer Charge oder einer Pressung über Umzüge, Verschnitte und Produktionen bis zu den Abnehmern.</p>
         </div>
         {r && (
           <div className="flex items-center gap-2 flex-wrap">

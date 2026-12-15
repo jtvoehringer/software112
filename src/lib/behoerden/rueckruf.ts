@@ -1,18 +1,22 @@
 // ── Rückverfolgung Weinkeller vorwärts: Rückruf-Liste je Los (KAN-109, 07.10.2026) ─────────────────────────
 // R19 „Wein Rückverfolgung … Lebensmittelsicherheit“, Art. 18 VO (EG) 178/2002: je Stufe die Abnehmer (Endverbraucher
-// ausgenommen). Von einer Füllung (Los), einer Charge oder einer Pressung aus vorwärts über Umzüge und Verschnitte (nicht
-// stornierte) zu allen Chargen und Füllungen, die Wein daraus enthalten, und weiter zu den Abgängen: Verkäufe (Flasche,
+// ausgenommen). Von einer Füllung (Los), einer Charge oder einer Pressung aus vorwärts über Umzüge, Verschnitte und
+// Produktionen (nicht stornierte) zu allen Chargen und Füllungen, die Wein daraus enthalten, und weiter zu den Abgängen: Verkäufe (Flasche,
 // Tank), Export. Barverkäufe ohne Kunde werden als „Endverbraucher“ je Füllung summiert. Abgleich je Füllung:
 // abgefüllt = verkauft + exportiert + Bestand (+ sonstige Abgänge = Rest), sonst Differenz.
 // Entscheidung Jörgen 06.10.2026 (DSGVO): die Rückruf-Liste mit Kundendaten sehen alle Mitglieder des Betriebs.
 // Seite /kellerbuch/rueckverfolgung/vorwaerts und CSV „rueckverfolgung-vorwaerts“ nutzen dieselbe Ladefunktion.
 // KAN-115: Verarbeitungen der Chargen (Traubensaft, Essig, Destillat) erscheinen als Zeile „Verarbeitung“; ist dabei ein
 // Sonstiges Produkt mit Lagerstand entstanden, folgen dessen Verkäufe ab dem Tag der Verarbeitung (das Produkt hat kein Los).
+// KAN-277: Mit eröffnetem Bewegungsjournal kommen die Kanten zusätzlich aus dem Journal (kellerbuch_buchungen, gelesen wie
+// die Mischungsrechnung über journalGraph.ts – die Sicht charge_herkunft kennt Produktion und Lohnversektung nicht). Die
+// Tabellen bleiben für die Zeit vor dem Journalbeginn (Variante A); für eine Rückruf-Liste zählt die Vereinigung beider.
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- Projektkonvention (supabase.from('…') as any), siehe CLAUDE.md */
 import { alle, inBloecken } from '@/lib/supabase/alle'
 import { momentaufnahmenAnwenden } from '@/lib/stammdaten/momentaufnahme'
 import type { CsvSpalte } from '@/lib/csv'
+import { JOURNAL_GRAPH_SPALTEN, offeneGruppen, vorwaertsKanten, type JournalZeile } from '@/lib/wein/journalGraph'
 
 type R = Record<string, any>
 
@@ -237,7 +241,15 @@ export async function ladeRueckruf(supabase: any, tenantId: string, start: Rueck
     startChargen = [...new Set(pb.map(x => String(x.weinausbau_id)).filter(Boolean))]
   }
 
-  // Vorwärts über Umzüge und Verschnitte (nicht storniert), schrittweise bis keine neue Charge dazukommt
+  // KAN-277: Betrieb mit Bewegungsjournal?
+  const { data: einst, error: einstErr } = await q(supabase, 'tenant_einstellungen').select('journal_ab').eq('tenant_id', tenantId).maybeSingle()
+  if (einstErr) throw fehler('Journalbeginn', einstErr)
+  const mitJournal = !!einst?.journal_ab
+  const journal = () => q(supabase, 'kellerbuch_buchungen').select(JOURNAL_GRAPH_SPALTEN).eq('tenant_id', tenantId).eq('bestand', 'offen')
+  const journalZeilen = new Map<string, JournalZeile>()
+  const gruppenGeladen = new Set<string>()
+
+  // Vorwärts über Umzüge, Verschnitte und Produktionen (nicht storniert), schrittweise bis keine neue Charge dazukommt
   const kanten: Kante[] = []
   let chargen = new Set(startChargen)
   let front = [...startChargen]
@@ -250,7 +262,25 @@ export async function ladeRueckruf(supabase: any, tenantId: string, start: Rueck
       .select('id, quell_weinausbau_id, verschneidung:verschneidung_id!inner(tenant_id, ziel_weinausbau_id, storniert_am)')
       .eq('verschneidung.tenant_id', tenantId).is('verschneidung.storniert_am', null).in('quell_weinausbau_id', b).order('id')))
     if (vs.error) throw fehler('Verschnitte', vs.error)
+    // Produktion (KAN-118): Wein der Eingänge steckt in der Ziel-Charge – nur gebuchte, nicht stornierte
+    const pd = await inBloecken<R>(front, b => alle(q(supabase, 'produktion_eingaenge')
+      .select('id, weinausbau_id, produktion:produktion_id!inner(tenant_id, ziel_weinausbau_id, gebucht, storniert_am)')
+      .eq('tenant_id', tenantId).eq('art', 'wein').eq('produktion.gebucht', true).is('produktion.storniert_am', null).in('weinausbau_id', b).order('id')))
+    if (pd.error) throw fehler('Produktionen', pd.error)
+    if (mitJournal) {
+      const jz = await inBloecken<R>(front, b => alle(journal().in('weinausbau_id', b).order('id')))
+      if (jz.error) throw fehler('Bewegungsjournal', jz.error)
+      for (const z of jz.data) journalZeilen.set(String(z.id), z as JournalZeile)
+      // Umzug n:m: die Ziel-Chargen stehen nur in den übrigen Zeilen der Gruppe
+      const gruppen = offeneGruppen(jz.data as JournalZeile[], gruppenGeladen)
+      for (const g of gruppen) gruppenGeladen.add(g)
+      const gz = await inBloecken<R>(gruppen, b => alle(journal().in('gruppe_id', b).order('id')))
+      if (gz.error) throw fehler('Bewegungsjournal', gz.error)
+      for (const z of gz.data) journalZeilen.set(String(z.id), z as JournalZeile)
+    }
     const neu: Kante[] = [
+      ...(mitJournal ? vorwaertsKanten([...journalZeilen.values()]).kanten : []),
+      ...pd.data.filter(e => e.produktion?.ziel_weinausbau_id).map(e => ({ von: String(e.weinausbau_id), nach: String(e.produktion.ziel_weinausbau_id) })),
       ...um.data.filter(u => u.nach_weinausbau_id && u.nach_weinausbau_id !== u.von_weinausbau_id).map(u => ({ von: String(u.von_weinausbau_id), nach: String(u.nach_weinausbau_id) })),
       ...vs.data.filter(v => v.verschneidung?.ziel_weinausbau_id).map(v => ({ von: String(v.quell_weinausbau_id), nach: String(v.verschneidung.ziel_weinausbau_id) })),
     ]
@@ -270,7 +300,16 @@ export async function ladeRueckruf(supabase: any, tenantId: string, start: Rueck
   if (fc.error) throw fehler('Füllungen der Chargen', fc.error)
   const fd = await inBloecken<R>(chargenIds, b => alle(q(supabase, 'fuellungen').select('id').eq('tenant_id', tenantId).in('weinausbau_id', b).order('id')))
   if (fd.error) throw fehler('Füllungen', fd.error)
-  const fuellungIds = [...new Set([...startFuellungen, ...fc.data.map(x => String(x.fuellung_id)), ...fd.data.map(x => String(x.id))])]
+  // KAN-277: Füllungen laut Journal (Füllung, Lohnversektung) – die Zeilen aller Chargen des Graphen
+  if (mitJournal) {
+    const fehlt = chargenIds.filter(c => ![...journalZeilen.values()].some(z => z.weinausbau_id === c))
+    const jz = await inBloecken<R>(fehlt, b => alle(journal().in('weinausbau_id', b).order('id')))
+    if (jz.error) throw fehler('Bewegungsjournal', jz.error)
+    for (const z of jz.data) journalZeilen.set(String(z.id), z as JournalZeile)
+  }
+  const chargenSet = new Set(chargenIds)
+  const fj = vorwaertsKanten([...journalZeilen.values()]).fuellungen.filter(f => chargenSet.has(f.charge)).map(f => f.fuellungId)
+  const fuellungIds = [...new Set([...startFuellungen, ...fc.data.map(x => String(x.fuellung_id)), ...fd.data.map(x => String(x.id)), ...fj])]
   const fl = await inBloecken<R>(fuellungIds, b => alle(q(supabase, 'fuellungen')
     .select('id, name, chargennummer, datum, anzahl_flaschen, bestand_flaschen, flaschengroesse_ml')
     .eq('tenant_id', tenantId).is('storniert_am', null).in('id', b).order('id')))
