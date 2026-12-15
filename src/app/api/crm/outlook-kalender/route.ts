@@ -72,7 +72,7 @@ export async function GET(req: NextRequest) {
     const endDateTime   = `${bis}T23:59:59`
     let url: string | undefined = `https://graph.microsoft.com/v1.0/me/calendarView`
       + `?startDateTime=${encodeURIComponent(startDateTime)}&endDateTime=${encodeURIComponent(endDateTime)}`
-      + `&$select=id,subject,start,end,isAllDay,webLink,isCancelled`
+      + `&$select=id,subject,start,end,isAllDay,webLink,isCancelled,sensitivity`
       + `&$top=250&$orderby=start/dateTime`
 
     // WICHTIG: Graph liefert bei calendarView maximal $top Eintraege PRO SEITE
@@ -142,6 +142,8 @@ export async function GET(req: NextRequest) {
           ueberfaellig: false,
           erledigt:     false,
           href:         e.webLink ?? '#',
+          // In Outlook als „Privat“ markiert → im CRM-Kalender mit Schloss (nur der Besitzer sieht seine Spiegelung)
+          ist_privat:   e.sensitivity === 'private',
         }
       })
       .filter(e => !!e.datum)

@@ -3,6 +3,7 @@ import { geladen, gezaehlt } from '@/lib/supabase/geladen'
 import { getCurrentMembership, canWrite } from '@/lib/auth/roles'
 import Link from '@/components/ui/Link'
 import { ReceiptText, Package, Users, ShoppingCart, Calendar, Wallet, Upload } from 'lucide-react'
+import { PrivatSchloss } from '@/components/PrivatSchloss'
 import { DashHeader, Card, BarRow, Empty, fmtNum, fmtEur } from './ui'
 import { getCtx, ladeFlaschenlager, ladeOffenePosten } from './data'
 import { umsatzFenster, umsatzReihe, ueberfaelligeRechnungen, UmsatzTrendKarte, UeberfaelligeRechnungenKarte, TopKundenKarte } from './bausteine'
@@ -131,7 +132,7 @@ export default async function VerkaufCrmSicht({ teil = 'beide', crmImport = fals
   // angelegte E-Mail-/Verkaufs-/Notiz-Einträge sind keine "Termine" und haben hier bisher
   // die wenigen Plätze (limit 4) belegt, wodurch die Sektion faelschlich leer wirkte.
   const naechsteAktivitaetenRaw = geladen(await tf(q('aktivitaeten')
-    .select('id, art, betreff, datum, erledigt, kontakt:kontakte!kontakt_id(vorname, nachname), firma:firmen(name)')
+    .select('id, art, betreff, datum, erledigt, ist_privat, kontakt:kontakte!kontakt_id(vorname, nachname), firma:firmen(name)')
     .eq('erledigt', false).gte('datum', heuteStr)
     .not('art', 'in', '(verkauf,notiz,email)')
     .order('datum', { ascending: true }).order('uhrzeit_von', { ascending: true, nullsFirst: true }).order('erstellt_am').order('id').limit(4)), 'Termine')
@@ -160,7 +161,7 @@ export default async function VerkaufCrmSicht({ teil = 'beide', crmImport = fals
   const in30 = toDateStr(new Date(heute.getFullYear(), heute.getMonth(), heute.getDate() + 30))
   const { data: meineAkts } = currentUser
     ? await tf((supabase.from('aktivitaeten') as any)
-        .select('id, art, betreff, datum, erledigt, kontakt_id, firma_id, kontakte(vorname,nachname), firmen(name)')
+        .select('id, art, betreff, datum, erledigt, ist_privat, kontakt_id, firma_id, kontakte(vorname,nachname), firmen(name)')
         .eq('erledigt', false).or(`erstellt_von.eq.${currentUser.id},and(erstellt_von.is.null,ist_privat.not.is.true)`)
         .gte('datum', heuteStr).lte('datum', in30)
         .order('datum', { ascending: true }).order('uhrzeit_von', { ascending: true, nullsFirst: true }).order('erstellt_am').order('id').limit(10))
@@ -271,7 +272,7 @@ export default async function VerkaufCrmSicht({ teil = 'beide', crmImport = fals
                 return (
                   <div key={a.id} className="flex items-start gap-2 py-1.5 border-b border-s112-border/30 last:border-0">
                     <div className="flex-1 min-w-0">
-                      <p className="text-xs font-medium text-s112-text truncate">{a.betreff}</p>
+                      <p className="text-xs font-medium text-s112-text truncate">{a.ist_privat && <PrivatSchloss className="mr-1 text-s112-tertiary" />}{a.betreff}</p>
                       {who && <p className="text-[11px] text-s112-muted truncate">{who}</p>}
                     </div>
                     <span className="text-[11px] text-s112-muted shrink-0">{new Date(a.datum).toLocaleDateString('de-AT', { timeZone: 'Europe/Vienna', day: '2-digit', month: '2-digit' })}</span>
@@ -301,7 +302,7 @@ export default async function VerkaufCrmSicht({ teil = 'beide', crmImport = fals
               {naechsteAkt.map((a: R) => (
                 <div key={a.id} className="flex items-start gap-2 py-2 border-b border-s112-border last:border-0">
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-s112-text truncate">{a.betreff || a.art}</p>
+                    <p className="text-sm font-medium text-s112-text truncate">{a.ist_privat && <PrivatSchloss size={12} className="mr-1 text-s112-tertiary" />}{a.betreff || a.art}</p>
                     <p className="text-xs text-s112-muted">
                       {new Date(a.datum).toLocaleDateString('de-AT', { timeZone: 'Europe/Vienna' })}
                       {aktKundenName(a) && <span className="ml-1">· {aktKundenName(a)}</span>}

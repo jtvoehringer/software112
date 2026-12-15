@@ -2,7 +2,7 @@ import { decryptPass, encryptPass } from '@/lib/email/crypto'
 import { ereignisMelden } from '@/lib/system/ereignis'
 import { M365TokenFehler, neuVerbindenVermerk, refreshScope, tokenFehler, istNeuVerbinden, NEU_VERBINDEN_TEXT } from './tokenFehler'
 import { AktionsFehler } from '@/lib/fehler'
-import { M365_ZEITZONE, kalenderTerminKoerper, type KalenderTermin } from './kalenderTermin'
+import { M365_ZEITZONE, kalenderTerminKoerper, freiBelegtZeilen, type KalenderTermin } from './kalenderTermin'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type R = Record<string, any>
@@ -242,7 +242,7 @@ export async function kalenderTerminAnlegen(accessToken: string, t: KalenderTerm
   return { id: (res?.id as string) ?? '', webLink: (res?.webLink as string) ?? null }
 }
 
-export type FreiBelegt = { email: string; verfuegbar: boolean; belegt: { von: string; bis: string; status: string; betreff?: string | null }[]; fehler?: string }
+export type FreiBelegt = { email: string; verfuegbar: boolean; belegt: { von: string; bis: string; status: string; betreff?: string | null; privat?: boolean }[]; fehler?: string }
 
 /** Frei/Belegt-Zeiten (getSchedule) für bis zu 20 Adressen in einem Zeitraum – braucht nur Calendars.Read */
 export async function kalenderFreiBelegt(accessToken: string, emails: string[], start: string, end: string): Promise<FreiBelegt[]> {
@@ -263,9 +263,7 @@ export async function kalenderFreiBelegt(accessToken: string, emails: string[], 
     email: s.scheduleId as string,
     verfuegbar: !s.error,
     fehler: s.error?.message as string | undefined,
-    belegt: ((s.scheduleItems ?? []) as R[])
-      .filter(i => i.status !== 'free')
-      .map(i => ({ von: String(i.start?.dateTime ?? '').slice(11, 16), bis: String(i.end?.dateTime ?? '').slice(11, 16), status: i.status as string, betreff: (i.subject as string | null) ?? null })),
+    belegt: freiBelegtZeilen((s.scheduleItems ?? []) as R[]),
   }))
 }
 
