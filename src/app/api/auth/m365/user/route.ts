@@ -1,7 +1,7 @@
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { NextRequest, NextResponse } from 'next/server'
-import { m365AuthUrl, m365ScopeFuer } from '@/lib/m365/graph'
+import { m365AuthUrl, m365BenutzerScope } from '@/lib/m365/graph'
 import { erzeugeStateWert, setzeNonceCookie } from '@/lib/m365/state'
 import { getCurrentMembership } from '@/lib/auth/roles'
 import { pruefeZweiFaktor } from '@/lib/api/zweiFaktor'
@@ -41,5 +41,5 @@ export async function GET(req: NextRequest) {
 
   // 'common' erlaubt Login aus JEDEM Microsoft-Tenant (multi-tenant App)
   // Kalender-Schreibrecht nur anfordern, wenn der Betrieb es in Entra freigegeben hat (Migration 225)
-  return setzeNonceCookie(NextResponse.redirect(m365AuthUrl('common', c.m365_client_id, redirectUri, state, m365ScopeFuer(c))), nonce, rueckwegCookieDomain(host))
+  return setzeNonceCookie(NextResponse.redirect(m365AuthUrl('common', c.m365_client_id, redirectUri, state, m365BenutzerScope(c))), nonce, rueckwegCookieDomain(host))
 }
