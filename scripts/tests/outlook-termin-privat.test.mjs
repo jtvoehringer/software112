@@ -7,7 +7,7 @@
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { kalenderTerminKoerper, freiBelegtZeilen } from '../../src/lib/m365/kalenderTermin.ts'
+import { kalenderTerminKoerper, freiBelegtZeilen, terminAusAktivitaet, kalenderTerminSuchPfad, S112_AKTIVITAET_EIGENSCHAFT } from '../../src/lib/m365/kalenderTermin.ts'
 
 const quelle = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const termin = { betreff: 'Arzt', datum: '2026-12-15', ganztags: false, von: '10:00', bis: '11:00', teilnehmer: [] }
@@ -33,12 +33,14 @@ describe('Outlook-Termin aus dem CRM: privat bleibt privat', () => {
     assert.equal(g.end.dateTime, '2027-01-01T00:00:00')
   })
 
-  test('Formular, Route und Graph-Aufruf reichen das Kennzeichen durch', () => {
-    assert.match(quelle('src/app/(dashboard)/crm/CRMUebersichtClient.tsx'), /privat: fd\.get\('ist_privat'\) === 'true'/)
-    assert.match(quelle('src/app/api/crm/outlook-termin/route.ts'), /privat: body\.privat === true/)
-    assert.match(quelle('src/lib/m365/graph.ts'), /graphPost\(accessToken, '\/me\/events', body\)/)
-    assert.match(quelle('src/lib/m365/graph.ts'), /const body = kalenderTerminKoerper\(t\)/)
+  test('privat kommt aus der Datenbank, nicht aus dem Formular', () => {
+    const r = quelle('src/app/api/crm/outlook-termin/route.ts')
+    assert.match(r, /terminAusAktivitaet\(akt, teilnehmer\)/)
+    assert.doesNotMatch(r, /body\.privat|body\.betreff/)
+    assert.equal(terminAusAktivitaet({ betreff: 'Arzt', datum: '2026-12-15', ganztags: true, ist_privat: true }).privat, true)
+    assert.equal(terminAusAktivitaet({ betreff: 'Messe', datum: '2026-12-15', ganztags: true, ist_privat: null }).privat, false)
   })
+
 })
 
 // Rückmeldung Hannes (15.12.2026): private Termine tragen überall ein Schloss; andere sehen sie in der
@@ -84,5 +86,80 @@ describe('Private Termine: Schloss und Sicht der anderen', () => {
     const s = quelle('src/app/(dashboard)/crm/page.tsx')
     assert.match(s, /s112_privat_bloecke/)
     assert.match(s, /typ: 'privat',[\s\S]{0,400}ist_privat: true/)
+  })
+})
+
+// Jörgen (15.12.2026): ein schon angelegter Termin soll nachträglich privat gekennzeichnet und nach Outlook
+// gespiegelt werden können. Der Outlook-Termin trägt dafür die Kennung der Aktivität.
+describe('Bestehende Termine: nachträglich privat und nach Outlook', () => {
+  const ID = '0b0e3a52-7a3e-4a1e-9a55-1f2f3a4b5c6d'
+
+  test('Outlook-Termin trägt die Kennung der Aktivität; die Eigenschaft ist fest', () => {
+    assert.equal(S112_AKTIVITAET_EIGENSCHAFT, 'String {b313424c-da40-4578-a0b1-11fac1686e55} Name S112AktivitaetId')
+    assert.deepEqual(kalenderTerminKoerper(termin, ID).singleValueExtendedProperties, [{ id: S112_AKTIVITAET_EIGENSCHAFT, value: ID }])
+    assert.equal(kalenderTerminKoerper(termin).singleValueExtendedProperties, undefined)
+  })
+
+  test('Suche nach dem gespiegelten Termin: Filter auf Eigenschaft und Kennung, URL-kodiert', () => {
+    const pfad = kalenderTerminSuchPfad(ID)
+    assert.ok(pfad.startsWith('/me/events?$filter='))
+    assert.equal(decodeURIComponent(pfad.split('$filter=')[1].split('&')[0]),
+      `singleValueExtendedProperties/Any(ep: ep/id eq '${S112_AKTIVITAET_EIGENSCHAFT}' and ep/value eq '${ID}')`)
+    // Microsoft verlangt Doppelpunkt, Schrägstrich und Leerzeichen kodiert; Hochkommas bleiben
+    assert.doesNotMatch(pfad.split('$filter=')[1].split('&')[0], /[ :\/{}]/)
+    assert.match(pfad, /&\$top=1$/)
+  })
+
+  test('keine fremden Zeichen im Filter: nur eine UUID wird angenommen', () => {
+    assert.throws(() => kalenderTerminSuchPfad("x' or 1 eq 1 or '"), TypeError)
+    assert.throws(() => kalenderTerminSuchPfad(''), TypeError)
+  })
+
+  test('Ändern lässt die Teilnehmer in Ruhe (sonst zöge Outlook Einladungen zurück) und setzt privat', () => {
+    const k = kalenderTerminKoerper({ ...termin, privat: true, teilnehmer: [{ email: 'a@b.at' }] }, ID, true)
+    assert.equal(k.attendees, undefined)
+    assert.equal(k.sensitivity, 'private')
+    assert.equal(JSON.parse(JSON.stringify(k)).attendees, undefined)
+    assert.equal(kalenderTerminKoerper({ ...termin, privat: false }, ID, true).sensitivity, 'normal')   // privat aufheben
+  })
+
+  test('Aktivität → Termin: Uhrzeit, ganztägig, mehrtägig', () => {
+    assert.deepEqual(terminAusAktivitaet({ art: 'termin', betreff: 'Messe', datum: '2026-12-15', ganztags: false, uhrzeit_von: '10:00:00', uhrzeit_bis: '11:30:00', beschreibung: 'x', ist_privat: false }),
+      { betreff: 'Messe', datum: '2026-12-15', bisDatum: null, ganztags: false, von: '10:00', bis: '11:30', beschreibung: 'x', teilnehmer: [], privat: false })
+    const g = terminAusAktivitaet({ art: 'termin', betreff: null, datum: '2026-12-15', bis_datum: '2026-12-17', ganztags: true, uhrzeit_von: null })
+    assert.equal(g.ganztags, true); assert.equal(g.von, null); assert.equal(g.bisDatum, '2026-12-17'); assert.equal(g.betreff, 'termin')
+    assert.equal(terminAusAktivitaet({ betreff: 'A', datum: '2026-12-15', ganztags: false, uhrzeit_von: null }).ganztags, true)
+  })
+
+  test('Route: erst suchen, dann ändern – neu anlegen nur mit „anlegen“', () => {
+    const r = quelle('src/app/api/crm/outlook-termin/route.ts')
+    const suchen = r.indexOf('kalenderTerminFinden('), aendern = r.indexOf('kalenderTerminAendern('), keine = r.indexOf("if (!body.anlegen)"), anlegen = r.indexOf('kalenderTerminAnlegen(r.v.token')
+    assert.ok(suchen > 0 && suchen < aendern && aendern < keine && keine < anlegen)
+    assert.match(r, /\.eq\('id', aktivitaetId\)\.eq\('tenant_id', r\.v\.tenantId\)/)
+    assert.match(r, /if \(aktErr\) return/)
+  })
+
+  test('privat ändert nur, wer den Termin angelegt hat – und nur, wenn das Formular das Feld führt', () => {
+    const a = quelle('src/app/(dashboard)/crm/actions.ts')
+    assert.match(a, /if \(formData\.has\('privat_feld'\)\) \{[\s\S]{0,300}vorher\.erstellt_von !== user\.id\) throw new AktionsFehler/)
+    const k = quelle('src/app/(dashboard)/crm/CRMUebersichtClient.tsx')
+    assert.match(k, /viewAkt\.erstellt_von === userId && \([\s\S]{0,200}name="privat_feld"/)
+    for (const p of ['src/app/(dashboard)/crm/kontakte/[id]/KontaktDetailClient.tsx', 'src/app/(dashboard)/crm/firmen/[id]/FirmaDetailClient.tsx'])
+      assert.doesNotMatch(quelle(p), /privat_feld/, 'Detailseiten führen das Feld nicht – privat bleibt dort unverändert')
+  })
+
+  test('Kalender gleicht Outlook nach Anlegen, Bearbeiten und Verschieben ab', () => {
+    const k = quelle('src/app/(dashboard)/crm/CRMUebersichtClient.tsx')
+    assert.match(k, /outlookAbgleich\(neuId, true, eingeladen\)/)
+    assert.match(k, /outlookAbgleich\(aktId, spiegeln\)/)
+    assert.equal((k.match(/void outlookAbgleich\(id, false\)/g) ?? []).length, 2)
+    assert.match(k, /if \(!res\.ok\) return \{ ok: false/)
+  })
+
+  test('Bearbeiten-Formular führt die Uhrzeit (Speichern machte den Termin sonst ganztägig)', () => {
+    const k = quelle('src/app/(dashboard)/crm/CRMUebersichtClient.tsx')
+    const form = k.slice(k.indexOf('Aktivität bearbeiten'), k.indexOf('Pipeline-Eintrag bearbeiten'))
+    assert.match(form, /type="time" name="uhrzeit_von" defaultValue=\{viewAkt\.ganztags \? '' :/)
+    assert.match(form, /type="time" name="uhrzeit_bis"/)
   })
 })

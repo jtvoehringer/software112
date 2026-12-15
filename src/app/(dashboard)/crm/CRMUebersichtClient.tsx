@@ -122,6 +122,20 @@ function VerantwortlichSelect({ mitglieder, userId, defaultValue, className }: {
 export type OutlookStatus = { verbunden: boolean; schreiben: boolean; schreibenAktiv: boolean; kollegen: { id: string; name: string }[] }
 type FreiBelegtInfo = { id: string; name: string; verfuegbar: boolean; belegt: { von: string; bis: string; status: string; betreff?: string | null; privat?: boolean }[]; fehler?: string | null }
 
+type OutlookAntwort = { ok: boolean; aktion?: 'angelegt' | 'aktualisiert' | 'keine'; eingeladen?: number; meldung?: string | null; grund?: string }
+
+/**
+ * Aktivität nach Outlook spiegeln: bestehenden Outlook-Termin angleichen, mit `anlegen` sonst neu anlegen.
+ * Wirft nie – das CRM hat zu dem Zeitpunkt schon gespeichert.
+ */
+async function outlookAbgleich(aktivitaetId: string, anlegen: boolean, teilnehmer: string[] = []): Promise<OutlookAntwort> {
+  try {
+    const res = await fetch('/api/crm/outlook-termin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ aktivitaet_id: aktivitaetId, anlegen, teilnehmer }) })
+    if (!res.ok) return { ok: false, meldung: `Outlook war nicht erreichbar (HTTP ${res.status})` }
+    return await res.json() as OutlookAntwort
+  } catch { return { ok: false, meldung: 'Outlook war nicht erreichbar' } }
+}
+
 /** Block im Termin-Dialog: „In Outlook anlegen“ + Teilnehmer mit Frei/Belegt am gewählten Tag */
 function OutlookBlock({ outlook, datum, aktiv, setAktiv, teilnehmer, setTeilnehmer }: {
   outlook: OutlookStatus; datum: string; aktiv: boolean; setAktiv: (v: boolean) => void
@@ -538,29 +552,23 @@ function ZeitachseView({
     fd.set('ganztags', newAkt?.ganztags ? 'true' : 'false')
     if (newAktKontaktId) fd.set('kontakt_id', newAktKontaktId)
     if (newAktFirmaId)   fd.set('firma_id',   newAktFirmaId)
-    const outlookDaten = outlookAktiv && outlook?.schreiben ? {
-      betreff: String(fd.get('betreff') || ''), datum: String(fd.get('datum') || ''), bis_datum: String(fd.get('bis_datum') || '') || null,
-      ganztags: !!newAkt?.ganztags, von: String(fd.get('uhrzeit_von') || '') || null, bis: String(fd.get('uhrzeit_bis') || '') || null,
-      beschreibung: String(fd.get('beschreibung') || '') || null, teilnehmer: outlookTeilnehmer,
-      privat: fd.get('ist_privat') === 'true',   // privat im CRM → auch in Outlook privat
-    } : null
+    const inOutlook = outlookAktiv && !!outlook?.schreiben
+    const eingeladen = outlookTeilnehmer
     startTransition(async () => {
       try {
-        await createAktivitaet(fd)
+        const { id: neuId } = await createAktivitaet(fd)
         setNewAkt(null)
         setNewAktKontaktId('')
         setNewAktFirmaId('')
         setOutlookAktiv(false)
         setOutlookTeilnehmer([])
         router.refresh()
-        if (outlookDaten) {
+        if (inOutlook && neuId) {
           // Aktivität ist gespeichert – Outlook ist „best effort“ und meldet sich nur mit einem Hinweis
-          try {
-            const j = await fetch('/api/crm/outlook-termin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(outlookDaten) }).then(r => r.json())
-            setHinweis(j.ok
-              ? `In Outlook angelegt${j.eingeladen ? `, ${j.eingeladen} Einladung${j.eingeladen === 1 ? '' : 'en'} verschickt` : ''}.`
-              : `Aktivität gespeichert, aber nicht in Outlook angelegt: ${j.meldung ?? j.grund ?? 'unbekannter Fehler'}`)
-          } catch { setHinweis('Aktivität gespeichert, aber Outlook war nicht erreichbar.') }
+          const j = await outlookAbgleich(neuId, true, eingeladen)
+          setHinweis(j.ok
+            ? `In Outlook angelegt${j.eingeladen ? `, ${j.eingeladen} Einladung${j.eingeladen === 1 ? '' : 'en'} verschickt` : ''}.`
+            : `Aktivität gespeichert, aber nicht in Outlook angelegt: ${j.meldung ?? j.grund ?? 'unbekannter Fehler'}`)
         }
       } catch (err) {
         setSaveErr(fehlerText(err, 'Fehler beim Speichern'))
@@ -577,6 +585,7 @@ function ZeitachseView({
     setDropTarget(null)
     startTransition(async () => {
       await moveAktivitaet(id, dateStr, '', '')
+      if (outlook?.schreiben) void outlookAbgleich(id, false)   // gespiegelten Outlook-Termin mitziehen
       router.refresh()
     })
   }
@@ -591,6 +600,7 @@ function ZeitachseView({
     setDropTarget(null)
     startTransition(async () => {
       await moveAktivitaet(id, dateStr, von, bis)
+      if (outlook?.schreiben) void outlookAbgleich(id, false)   // gespiegelten Outlook-Termin mitziehen
       router.refresh()
     })
   }
@@ -1004,15 +1014,23 @@ function ZeitachseView({
                 startTransition(async () => {
                   try {
                     const aktId = viewAkt.id.replace('a_', '')
+                    const spiegeln = fd.get('outlook_spiegeln') === 'true'
                     await updateAktivitaet(aktId, fd)
                     setViewAkt(null)
                     setEditAktMode(false)
                     router.refresh()
+                    if (outlook?.schreiben) {
+                      // Gespiegelten Outlook-Termin angleichen (privat, Zeit, Betreff); mit Haken auch nachträglich anlegen
+                      const j = await outlookAbgleich(aktId, spiegeln)
+                      if (j.ok && j.aktion === 'angelegt') setHinweis('In Outlook angelegt.')
+                      else if (j.ok && j.aktion === 'aktualisiert') setHinweis('Outlook-Termin aktualisiert.')
+                      else if (!j.ok) setHinweis(`Aktivität gespeichert, aber Outlook nicht aktualisiert: ${j.meldung ?? j.grund ?? 'unbekannter Fehler'}`)
+                    }
                   } catch (err) {
                     setSaveErr(fehlerText(err, 'Fehler beim Speichern'))
                   }
                 })
-              }} className="space-y-3">
+              }} data-ungespeichert className="space-y-3">
                 <input type="hidden" name="erledigt" value={viewAkt.erledigt ? 'true' : 'false'} />
                 <div>
                   <label className="block text-xs font-medium text-s112-text-2 mb-1">Art</label>
@@ -1036,12 +1054,39 @@ function ZeitachseView({
                     <input aria-label="Bis (mehrtägig)" type="date" name="bis_datum" defaultValue={viewAkt.bis_datum ?? ''} className={inputCls} />
                   </div>
                 </div>
+                {/* Uhrzeit: fehlte im Formular – Speichern machte jeden Termin ganztägig (ganztags = keine Uhrzeit) */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs font-medium text-s112-text-2 mb-1">Uhrzeit von</label>
+                    <input aria-label="Uhrzeit von" type="time" name="uhrzeit_von" defaultValue={viewAkt.ganztags ? '' : (fmtT(viewAkt.uhrzeit_von) ?? '')} className={inputCls} />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-s112-text-2 mb-1">Uhrzeit bis</label>
+                    <input aria-label="Uhrzeit bis" type="time" name="uhrzeit_bis" defaultValue={viewAkt.ganztags ? '' : (fmtT(viewAkt.uhrzeit_bis) ?? '')} className={inputCls} />
+                  </div>
+                </div>
                 <VerantwortlichSelect mitglieder={mitglieder} userId={userId} defaultValue={verantwortlichWert(viewAkt)} className={inputCls} />
                 <div>
                   <label className="block text-xs font-medium text-s112-text-2 mb-1">Bericht</label>
                   <textarea aria-label="Bericht" name="beschreibung" rows={3} defaultValue={viewAkt.beschreibung ?? ''} placeholder="Optional … (@Name benachrichtigt Kolleginnen/Kollegen)"
                     className={inputCls + ' resize-none'} />
                 </div>
+                {/* Privat nachträglich: nur wer den Termin angelegt hat (nur er sieht ihn danach noch) */}
+                {!!userId && viewAkt.erstellt_von === userId && (
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input type="hidden" name="privat_feld" value="1" />
+                    <input type="checkbox" name="ist_privat" value="true" defaultChecked={!!viewAkt.ist_privat} className="accent-s112-teal" />
+                    <span className="text-xs text-s112-text-2 inline-flex items-center gap-1"><Lock size={11} />Privater Termin (nur für mich sichtbar)</span>
+                  </label>
+                )}
+                {outlook?.verbunden && outlook.schreiben && (
+                  <label className="flex items-start gap-2 cursor-pointer">
+                    <input type="checkbox" name="outlook_spiegeln" value="true" className="accent-s112-teal mt-0.5" />
+                    <span className="text-xs text-s112-text-2">In Outlook anlegen, falls dort noch nicht vorhanden
+                      <span className="block text-[11px] text-s112-tertiary">Ein schon gespiegelter Termin wird beim Speichern immer mit aktualisiert.</span>
+                    </span>
+                  </label>
+                )}
                 {saveErr && <p className="text-xs text-s112-err-fg">{saveErr}</p>}
                 <div className="flex gap-2 pt-1">
                   <button type="submit" disabled={pending}

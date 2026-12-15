@@ -746,7 +746,8 @@ export async function moveAktivitaet(id: string, datum: string, uhrzeit_von: str
 }
 
 
-export async function createAktivitaet(formData: FormData) {
+/** @returns id der neuen Aktivität – der Kalender spiegelt sie damit nach Outlook */
+export async function createAktivitaet(formData: FormData): Promise<{ id: string | null }> {
   const supabase = await createSupabaseServerClient()
   const tenantId = await getTenantId(AKTIVITAET_MODULE)
   const { data: { user } } = await supabase.auth.getUser()
@@ -786,6 +787,7 @@ export async function createAktivitaet(formData: FormData) {
   revalidatePath('/crm/firmen')
   revalidatePath('/crm/kontakte/[id]', 'page')
   revalidatePath('/crm/firmen/[id]', 'page')
+  return { id: (neu?.id as string | undefined) ?? null }
 }
 
 export async function updateAktivitaet(id: string, formData: FormData) {
@@ -807,12 +809,21 @@ export async function updateAktivitaet(id: string, formData: FormData) {
   // Zuweisung nur übernehmen, wenn das Formular sie mitschickt (Detailseiten-Formulare kennen sie nicht)
   if (formData.has('verantwortlich')) Object.assign(payload, zuweisung(formData))
   const { data: vorher, error: vorherErr } = await (supabase.from('aktivitaeten') as any)
-    .select('verantwortlich_id, fuer_alle, beschreibung').eq('id', id).eq('tenant_id', tenantId).maybeSingle()
+    .select('verantwortlich_id, fuer_alle, beschreibung, ist_privat, erstellt_von').eq('id', id).eq('tenant_id', tenantId).maybeSingle()
   if (vorherErr) throw new AktionsFehler(dbFehlerText(vorherErr, 'Aktivität konnte nicht geladen werden'))
+  const { data: { user } } = await supabase.auth.getUser()
+  // Privat nachträglich setzen oder aufheben: nur wenn das Formular das Feld führt (Marker `privat_feld`) und nur
+  // durch den Ersteller – ein privater Termin ist nur für ihn sichtbar, ein anderer würde ihn sich selbst wegsperren.
+  if (formData.has('privat_feld')) {
+    const privat = formData.get('ist_privat') === 'true'
+    if (privat !== (vorher?.ist_privat === true)) {
+      if (!user || !vorher || vorher.erstellt_von !== user.id) throw new AktionsFehler('Nur wer den Termin angelegt hat, kann ihn als privat kennzeichnen.')
+      payload.ist_privat = privat
+    }
+  }
   const { data: geaendert, error } = await (supabase.from('aktivitaeten') as any).update(payload).eq('id', id).eq('tenant_id', tenantId).select('id')
   if (error) throw new AktionsFehler((error as AR).message)
   if (!(geaendert as unknown[] | null)?.length) throw new AktionsFehler(NICHT_GESPEICHERT)   // KAN-248: RLS bzw. fehlende Zeile ändern still 0 Zeilen
-  const { data: { user } } = await supabase.auth.getUser()
   if (user && vorher) {
     await benachrichtigeAktivitaet({
       tenantId, userId: user.id, id, betreff: payload.betreff ?? payload.art, art: payload.art, datum: payload.datum,

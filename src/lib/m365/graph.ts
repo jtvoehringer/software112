@@ -2,7 +2,7 @@ import { decryptPass, encryptPass } from '@/lib/email/crypto'
 import { ereignisMelden } from '@/lib/system/ereignis'
 import { M365TokenFehler, neuVerbindenVermerk, refreshScope, tokenFehler, istNeuVerbinden, NEU_VERBINDEN_TEXT } from './tokenFehler'
 import { AktionsFehler } from '@/lib/fehler'
-import { M365_ZEITZONE, kalenderTerminKoerper, freiBelegtZeilen, type KalenderTermin } from './kalenderTermin'
+import { M365_ZEITZONE, kalenderTerminKoerper, kalenderTerminSuchPfad, freiBelegtZeilen, type KalenderTermin } from './kalenderTermin'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type R = Record<string, any>
@@ -236,10 +236,27 @@ export function getMailboxBase(userCfg: R, mailbox: 'own' | 'shared' = 'own'): s
 
 export { M365_ZEITZONE, kalenderTerminKoerper, type KalenderTermin }
 
-export async function kalenderTerminAnlegen(accessToken: string, t: KalenderTermin): Promise<{ id: string; webLink: string | null }> {
-  const body = kalenderTerminKoerper(t)
-  const res = await graphPost(accessToken, '/me/events', body)
+export async function kalenderTerminAnlegen(accessToken: string, t: KalenderTermin, aktivitaetId?: string | null): Promise<{ id: string; webLink: string | null }> {
+  const res = await graphPost(accessToken, '/me/events', kalenderTerminKoerper(t, aktivitaetId))
   return { id: (res?.id as string) ?? '', webLink: (res?.webLink as string) ?? null }
+}
+
+/** Den zu einer CRM-Aktivität gespiegelten Termin im Kalender des Benutzers suchen (null = noch nicht gespiegelt) */
+export async function kalenderTerminFinden(accessToken: string, aktivitaetId: string): Promise<{ id: string; webLink: string | null } | null> {
+  const res = await graphGet(accessToken, kalenderTerminSuchPfad(aktivitaetId))
+  const e = ((res?.value ?? []) as R[])[0]
+  return e?.id ? { id: e.id as string, webLink: (e.webLink as string) ?? null } : null
+}
+
+/** Bestehenden Outlook-Termin an die CRM-Aktivität angleichen (Betreff, Zeit, Beschreibung, Vertraulichkeit) – Teilnehmer bleiben */
+export async function kalenderTerminAendern(accessToken: string, eventId: string, t: KalenderTermin, aktivitaetId: string): Promise<void> {
+  const pfad = `/me/events/${encodeURIComponent(eventId)}`
+  const res = await fetch(`${GRAPH_BASE}${pfad}`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(kalenderTerminKoerper(t, aktivitaetId, true)),
+  })
+  if (!res.ok) throw new AktionsFehler(`Graph PATCH /me/events fehlgeschlagen: ${res.status} ${(await res.text()).slice(0, 300)}`)
 }
 
 export type FreiBelegt = { email: string; verfuegbar: boolean; belegt: { von: string; bis: string; status: string; betreff?: string | null; privat?: boolean }[]; fehler?: string }
