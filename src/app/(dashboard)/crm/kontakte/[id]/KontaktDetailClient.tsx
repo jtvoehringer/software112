@@ -31,6 +31,7 @@ import { useDialog } from '@/components/ui/useDialog'
 import EmailHtmlAnzeige from '@/components/EmailHtmlAnzeige'
 import { kontaktAnzeigename } from '@/lib/crm/titel'
 import { heuteWien } from '@/lib/datum/wien'
+import { PrivatSchloss } from '@/components/PrivatSchloss'
 
 // Aktivitäts-Art -> Lucide-Icon (Timeline-Avatar). Gleiches Vokabular wie
 // FirmaDetailClient.tsx / CRM-Kalender.
@@ -311,7 +312,7 @@ function AktivitaetKarte({ a, writeOk, kontaktEmail, kontaktId }: { a: Aktivitae
             </span>
           )}
           <span className="text-xs text-s112-muted">{artDef?.label ?? a.art}</span>
-          {a.ist_privat && <span className="text-xs bg-[#F2F3F5] text-s112-text-2 px-1.5 py-0.5 rounded-sm">Privat</span>}
+          {a.ist_privat && <span className="text-xs bg-[#F2F3F5] text-s112-text-2 px-1.5 py-0.5 rounded-sm inline-flex items-center gap-1"><PrivatSchloss />Privat</span>}
         </div>
         {a.art === 'email' ? (
           <button type="button" onClick={() => setEmailOpen(v => !v)}

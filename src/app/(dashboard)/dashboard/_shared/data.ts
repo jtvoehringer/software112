@@ -509,6 +509,7 @@ export async function ladeNaechsteTermine(ctx: Ctx, limit = 5) {
 export type AufgabeTermin = {
   id: string; betreff: string; datum: string; art: string; istAufgabe: boolean
   wer: string; verantwortlich: string; verantwortlichId: string | null; fuerAlle: boolean; ueberfaellig: boolean; ganztags: boolean; uhrzeit: string | null
+  privat: boolean   // eigener privater Termin (fremde private sind schon ausgefiltert) → Schloss
 }
 
 export async function ladeAufgabenTermine(ctx: Ctx, tage = 30, limit = 60): Promise<{ meine: AufgabeTermin[]; betrieb: AufgabeTermin[] }> {
@@ -537,6 +538,7 @@ export async function ladeAufgabenTermine(ctx: Ctx, tage = 30, limit = 60): Prom
       verantwortlichId: (a.verantwortlich_id as string | null) ?? null,
       fuerAlle: !!a.fuer_alle, ueberfaellig: (a.datum as string) < ctx.heuteStr,
       ganztags: (a.ganztags as boolean) ?? true, uhrzeit: a.uhrzeit_von ? String(a.uhrzeit_von).slice(0, 5) : null,
+      privat: a.ist_privat === true,
     }))
   const meine = alle.filter(a => a.fuerAlle || (!!ctx.userId && a.verantwortlichId === ctx.userId)).slice(0, limit)
   const meineIds = new Set(meine.map(m => m.id))

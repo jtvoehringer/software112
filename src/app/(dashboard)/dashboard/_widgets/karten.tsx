@@ -1,5 +1,6 @@
 import Link from '@/components/ui/Link'
 import { TrendingUp } from 'lucide-react'
+import { PrivatSchloss } from '@/components/PrivatSchloss'
 import { canWrite } from '@/lib/auth/roles'
 import { Card, Badge, Empty, fmtEur, fmtNum, fmtDate, tageBis, type BadgeTone } from '../_shared/ui'
 import type { AufgabeTermin } from '../_shared/data'
@@ -147,7 +148,7 @@ function AufgabenSpalte({ titel, hinweis, eintraege, heute, leer, meine = false 
               <tr key={a.id} className="border-b border-s112-line last:border-0 hover:bg-s112-bg">
                 <td className="py-2 pr-2 min-w-0">
                   <Link href={`/crm?aktivitaet=${a.id}`} className="block min-w-0">
-                    <span className="block text-[13px] font-semibold text-s112-text truncate">{a.betreff}</span>
+                    <span className="flex items-center min-w-0 text-[13px] font-semibold text-s112-text">{a.privat && <PrivatSchloss size={12} className="mr-1 text-s112-tertiary" />}<span className="truncate">{a.betreff}</span></span>
                     <span className="block text-[11.5px] text-s112-text-2 truncate">
                       {a.wer || (a.istAufgabe ? 'Aufgabe' : 'Termin')}{!meine && <> · <span className="text-s112-tertiary">{a.verantwortlich}</span></>}{meine && a.fuerAlle && <> · <span className="text-s112-tertiary">für alle</span></>}
                     </span>

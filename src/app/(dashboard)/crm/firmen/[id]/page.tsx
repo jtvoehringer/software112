@@ -126,6 +126,7 @@ export default async function FirmaDetailPage({ params }: { params: Promise<{ id
     beschreibung: a.beschreibung ?? null, datum: a.datum,
     ganztags: a.ganztags ?? true, uhrzeit_von: a.uhrzeit_von ?? null, uhrzeit_bis: a.uhrzeit_bis ?? null,
     erledigt: a.erledigt, kontakt_id: a.kontakt_id ?? null, firma_id: a.firma_id ?? null,
+    ist_privat: a.ist_privat ?? null,   // fehlte: das Kennzeichen „Privat“ erschien auf der Firmenseite nie
     dokumente: (a.aktivitaet_dokumente ?? []).map((d: R) => ({
       id: d.id, aktivitaet_id: a.id, dateiname: d.dateiname, dateityp: d.dateityp,
       groesse_bytes: d.groesse_bytes ?? null, storage_pfad: '', erstellt_am: d.erstellt_am,

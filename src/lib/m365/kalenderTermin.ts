@@ -44,3 +44,23 @@ export function kalenderTerminKoerper(t: KalenderTermin) {
     sensitivity: t.privat ? 'private' : 'normal',
   }
 }
+
+export type FreiBelegtZeile = { von: string; bis: string; status: string; betreff: string | null; privat: boolean }
+
+/**
+ * Belegte Zeiten aus getSchedule. Ein privater Termin eines Kollegen erscheint als „privat“ ohne Details:
+ * Outlook liefert den Betreff privater Termine ohnehin nicht – er wird hier trotzdem nie weitergegeben,
+ * auch wenn Microsoft ihn einmal mitschickt (Stellvertreter mit Zugriff auf private Termine).
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function freiBelegtZeilen(items: Record<string, any>[]): FreiBelegtZeile[] {
+  return items
+    .filter(i => i.status !== 'free')
+    .map(i => {
+      const privat = i.isPrivate === true
+      return {
+        von: String(i.start?.dateTime ?? '').slice(11, 16), bis: String(i.end?.dateTime ?? '').slice(11, 16), status: i.status as string,
+        betreff: privat ? null : ((i.subject as string | null) ?? null), privat,
+      }
+    })
+}

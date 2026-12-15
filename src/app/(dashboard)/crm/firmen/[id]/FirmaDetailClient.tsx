@@ -27,6 +27,7 @@ import { fmtEur } from '@/lib/format'
 import { useDialog } from '@/components/ui/useDialog'
 import EmailHtmlAnzeige from '@/components/EmailHtmlAnzeige'
 import { heuteWien } from '@/lib/datum/wien'
+import { PrivatSchloss } from '@/components/PrivatSchloss'
 
 // Aktivitäts-Art -> Lucide-Icon (Timeline-Avatar). Gleiches Vokabular wie im
 // CRM-Kalender (CRMUebersichtClient.tsx); dort werden Icons in Status-Chips
@@ -319,7 +320,7 @@ function AktivitaetKarte({ a, writeOk, firmaEmail, firmaId }: { a: AktivitaetRow
             </span>
           )}
           <span className="text-xs text-s112-muted">{artDef?.label ?? a.art}</span>
-          {a.ist_privat && <span className="text-xs bg-[#F2F3F5] text-s112-text-2 px-1.5 py-0.5 rounded-sm">Privat</span>}
+          {a.ist_privat && <span className="text-xs bg-[#F2F3F5] text-s112-text-2 px-1.5 py-0.5 rounded-sm inline-flex items-center gap-1"><PrivatSchloss />Privat</span>}
         </div>
         {a.art === 'email' ? (
           <button type="button" onClick={() => setEmailOpen(v => !v)}

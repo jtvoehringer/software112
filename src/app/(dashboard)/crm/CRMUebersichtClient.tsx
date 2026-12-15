@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { createAktivitaet, moveAktivitaet, updateAktivitaet, updatePipelineEintrag, toggleAktivitaetErledigt, deleteAktivitaet, deletePipelineEintrag } from './actions'
 import { AKTIVITAET_ARTEN } from '@/lib/crm/types'
 import { X, Lock, Pencil, Calendar, Check, Trash2 } from 'lucide-react'
+import { PrivatSchloss } from '@/components/PrivatSchloss'
 import { fehlerText } from '@/lib/fehler'
 import { useDialog } from '@/components/ui/useDialog'
 import { tastaturBedienbar } from '@/lib/ui/tastatur'
@@ -119,7 +120,7 @@ function VerantwortlichSelect({ mitglieder, userId, defaultValue, className }: {
 // ── Outlook-Termin (Einladung an Kollegen, Frei/Belegt) – Migration 225 ─────────
 
 export type OutlookStatus = { verbunden: boolean; schreiben: boolean; schreibenAktiv: boolean; kollegen: { id: string; name: string }[] }
-type FreiBelegtInfo = { id: string; name: string; verfuegbar: boolean; belegt: { von: string; bis: string; status: string; betreff?: string | null }[]; fehler?: string | null }
+type FreiBelegtInfo = { id: string; name: string; verfuegbar: boolean; belegt: { von: string; bis: string; status: string; betreff?: string | null; privat?: boolean }[]; fehler?: string | null }
 
 /** Block im Termin-Dialog: „In Outlook anlegen“ + Teilnehmer mit Frei/Belegt am gewählten Tag */
 function OutlookBlock({ outlook, datum, aktiv, setAktiv, teilnehmer, setTeilnehmer }: {
@@ -163,7 +164,9 @@ function OutlookBlock({ outlook, datum, aktiv, setAktiv, teilnehmer, setTeilnehm
                     {frei === null ? 'Frei/Belegt wird geladen …'
                       : !f || !f.verfuegbar ? 'Frei/Belegt nicht abrufbar'
                       : f.belegt.length === 0 ? 'ganztägig frei'
-                      : 'belegt ' + f.belegt.map(b => `${b.von}–${b.bis}${b.betreff ? ` (${b.betreff})` : ''}`).join(', ')}
+                      : <>belegt {f.belegt.map((b, i) => (
+                          <span key={i}>{i > 0 && ', '}{b.von}–{b.bis}{b.privat ? <> (<PrivatSchloss size={10} className="mr-0.5" />privat)</> : b.betreff ? ` (${b.betreff})` : ''}</span>
+                        ))}</>}
                   </span>
                 </span>
               </li>
@@ -289,6 +292,7 @@ function EintragChip({ e, compact = false, onViewAkt }: { e: KalenderEintrag; co
         {zeitLabel && compact && (
           <span className="font-semibold mr-0.5 tabular-nums">{von}</span>
         )}
+        {e.ist_privat && <PrivatSchloss size={compact ? 9 : 11} className="mr-0.5" />}
         <span className="font-medium">{e.titel}</span>
         {!compact && (e.kontaktName || e.firmaName) && (
           <span className="block text-[10px] opacity-60 truncate mt-px">
@@ -827,6 +831,7 @@ function ZeitachseView({
                             {fmtT(e.uhrzeit_von)}{e.uhrzeit_bis ? `–${fmtT(e.uhrzeit_bis)}` : ''}
                           </div>
                           <div className={`text-[11px] font-medium truncate leading-tight`}>
+                            {e.ist_privat && <PrivatSchloss size={10} className="mr-0.5" />}
                             {e.titel}
                           </div>
                           {h > 50 && (e.kontaktName || e.firmaName) && (
@@ -869,7 +874,7 @@ function ZeitachseView({
               {/* ── Detail-Ansicht ── */}
               <div className="flex items-start justify-between mb-3">
                 <div>
-                  <span className="font-semibold text-s112-text">{viewAkt.titel}</span>
+                  <span className="font-semibold text-s112-text">{viewAkt.ist_privat && <PrivatSchloss size={13} className="mr-1 text-s112-tertiary" />}{viewAkt.titel}</span>
                 </div>
                 <button aria-label="Schließen" onClick={() => { setViewAkt(null); setEditAktMode(false); setEditPipeMode(false) }} className="text-s112-muted hover:text-s112-text-1"><X size={18} /></button>
               </div>
