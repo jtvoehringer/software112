@@ -1,6 +1,7 @@
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { NextRequest, NextResponse } from 'next/server'
-import { exchangeCodeForTokens, encryptPass, m365ScopeFuer } from '@/lib/m365/graph'
+import { exchangeCodeForTokens, encryptPass, m365BenutzerScope } from '@/lib/m365/graph'
+import { kontoDerVerbindung } from '@/lib/m365/idToken'
 import { ereignisMelden } from '@/lib/system/ereignis'
 import { pruefeState, loescheNonceCookie, NONCE_COOKIE } from '@/lib/m365/state'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
@@ -54,7 +55,7 @@ export async function GET(req: NextRequest) {
     // dieselbe Ableitung wie beim Start (/api/auth/m365/user) – Microsoft verlangt die identische URI
     const redirectUri = `${rueckwegUrsprung(host, req.headers.get('x-forwarded-proto'))}/api/auth/m365/user/callback`
 
-    const scope  = m365ScopeFuer(c)
+    const scope  = m365BenutzerScope(c)
     const tokens = await exchangeCodeForTokens('common', c.m365_client_id, clientSecret, code, redirectUri, scope)
 
     // Mailbox-E-Mail ermitteln
@@ -63,8 +64,10 @@ export async function GET(req: NextRequest) {
     })
     // KAN-125: gescheiterter /me-Aufruf (fehlende Zustimmung für User.Read) – keine Fehlerantwort als Adresse lesen
     const me = (meRes.ok ? await meRes.json() : {}) as R
-    const emailAddress = me.mail ?? me.userPrincipalName ?? ''
-    const anzeigename  = me.displayName ?? emailAddress
+    // Ohne User.Read bleibt /me leer – dann Adresse und Name aus dem ID-Token der Anmeldung
+    const konto = kontoDerVerbindung(me, tokens.id_token)
+    const emailAddress = konto.adresse
+    const anzeigename  = konto.name
 
     // Per-User Verbindung speichern (UPSERT)
     { const { error: e } = await (admin.from('user_email_connections') as any).upsert({

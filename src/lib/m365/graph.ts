@@ -3,6 +3,7 @@ import { ereignisMelden } from '@/lib/system/ereignis'
 import { M365TokenFehler, neuVerbindenVermerk, refreshScope, tokenFehler, istNeuVerbinden, NEU_VERBINDEN_TEXT } from './tokenFehler'
 import { AktionsFehler } from '@/lib/fehler'
 import { M365_ZEITZONE, kalenderTerminKoerper, kalenderTerminSuchPfad, freiBelegtZeilen, type KalenderTermin } from './kalenderTermin'
+import { M365_SCOPE_OPENID } from './idToken'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type R = Record<string, any>
@@ -25,6 +26,15 @@ export function m365ScopeFuer(tenantCfg: R | null | undefined): string {
   return tenantCfg?.m365_kalender_schreiben ? M365_SCOPE_KALENDER : M365_SCOPE
 }
 
+/**
+ * Scope der persönlichen Anmeldung eines Benutzers: zusätzlich die OpenID-Scopes, damit
+ * Microsoft ein ID-Token mit Adresse und Name liefert (siehe idToken.ts). Nur hier – die
+ * Betriebsverbindung erneuert ihr Token mit M365_SCOPE und darf nichts Neues anfordern.
+ */
+export function m365BenutzerScope(tenantCfg: R | null | undefined): string {
+  return `${m365ScopeFuer(tenantCfg)} ${M365_SCOPE_OPENID}`
+}
+
 /** Hat die Benutzer-Verbindung das Schreibrecht auf den Kalender erhalten? */
 export function hatKalenderSchreibrecht(userCfg: R | null | undefined): boolean {
   return typeof userCfg?.m365_scope === 'string' && userCfg.m365_scope.includes('Calendars.ReadWrite')
@@ -45,7 +55,7 @@ export function m365AuthUrl(tenantId: string, clientId: string, redirectUri: str
 export async function exchangeCodeForTokens(
   tenantId: string, clientId: string, clientSecret: string,
   code: string, redirectUri: string, scope: string = M365_SCOPE
-): Promise<{ access_token: string; refresh_token: string; expires_in: number; scope?: string }> {
+): Promise<{ access_token: string; refresh_token: string; expires_in: number; scope?: string; id_token?: string }> {
   const res = await fetch(`https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
