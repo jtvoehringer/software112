@@ -19,7 +19,10 @@ export const M365_SCOPE = 'offline_access Mail.ReadWrite Mail.ReadWrite.Shared M
 // Erweiterung (22.9.2026): Termine aus dem CRM in Outlook anlegen (Einladung an Kollegen).
 // Wird nur angefordert, wenn tenant_einstellungen.m365_kalender_schreiben gesetzt ist –
 // die Entra-App muss Calendars.ReadWrite führen, sonst scheitert die Anmeldung.
-export const M365_SCOPE_KALENDER = `${M365_SCOPE} Calendars.ReadWrite`
+// Seit 17.12.2026 gehört Calendars.Read.Shared dazu: der Kalender des gemeinsamen Postfachs
+// (office@ …) wird in den CRM-Kalender gespiegelt. Beide Berechtigungen hängen am selben
+// Schalter – er darf erst gesetzt werden, wenn Entra beide führt.
+export const M365_SCOPE_KALENDER = `${M365_SCOPE} Calendars.ReadWrite Calendars.Read.Shared`
 
 /** Scope für einen Betrieb: erweitert, wenn der Kalender-Schreibschalter gesetzt ist */
 export function m365ScopeFuer(tenantCfg: R | null | undefined): string {

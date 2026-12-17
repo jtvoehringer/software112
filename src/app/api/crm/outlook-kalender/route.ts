@@ -3,6 +3,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { NextRequest, NextResponse } from 'next/server'
 import { getValidUserAccessToken } from '@/lib/m365/graph'
 import { M365TokenFehler, NEU_VERBINDEN_TEXT, istNeuVerbinden } from '@/lib/m365/tokenFehler'
+import { geteiltesPostfach, hatGeteilteKalender, kalenderAnsichtUrl, ohneEigene, spiegelEintraege } from '@/lib/m365/kalenderSpiegel'
 import { getCurrentMembership } from '@/lib/auth/roles'
 import { pruefeZweiFaktor } from '@/lib/api/zweiFaktor'
 import { leseKonflikt } from '@/lib/api/lesebereich'
@@ -11,7 +12,7 @@ export const dynamic = 'force-dynamic'
 type R = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 
 // Spiegelt die Outlook-Kalendertermine des angemeldeten Users (per-User M365-Verbindung,
-// siehe user_email_connections) in den CRM-Kalender. Liefert bewusst IMMER eine leere Liste
+// siehe user_email_connections) und den Kalender seines gemeinsamen Postfachs in den CRM-Kalender. Liefert bewusst IMMER eine leere Liste
 // (statt eines Fehlers) zurück, wenn keine aktive M365-Verbindung besteht oder der Abruf
 // fehlschlägt – das Feature soll das CRM nie blockieren, sondern nur optional ergänzen.
 export async function GET(req: NextRequest) {
@@ -36,7 +37,7 @@ export async function GET(req: NextRequest) {
 
     const [{ data: cfg, error: cfgErr }, { data: tenantCfg, error: tenantCfgErr }] = await Promise.all([
       (admin.from('user_email_connections') as any)
-        .select('m365_aktiv, m365_access_token_enc, m365_refresh_token_enc, m365_token_expires_at, email_spiegel_info')
+        .select('m365_aktiv, m365_access_token_enc, m365_refresh_token_enc, m365_token_expires_at, m365_scope, email_spiegel_info, email_address, monitored_email')
         .eq('tenant_id', tenantId).eq('user_id', user.id).maybeSingle(),
       (admin.from('tenant_einstellungen') as any)
         .select('m365_tenant_id, m365_client_id, m365_client_secret_enc')
@@ -68,87 +69,64 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ eintraege: [], fehler: `Token: ${msg}` })
     }
 
-    const startDateTime = `${von}T00:00:00`
-    const endDateTime   = `${bis}T23:59:59`
-    let url: string | undefined = `https://graph.microsoft.com/v1.0/me/calendarView`
-      + `?startDateTime=${encodeURIComponent(startDateTime)}&endDateTime=${encodeURIComponent(endDateTime)}`
-      + `&$select=id,subject,start,end,isAllDay,webLink,isCancelled,sensitivity`
-      + `&$top=250&$orderby=start/dateTime`
-
-    // WICHTIG: Graph liefert bei calendarView maximal $top Eintraege PRO SEITE
-    // (chronologisch sortiert ab startDateTime) und verweist bei mehr Daten via
-    // "@odata.nextLink" auf die naechste Seite. Ohne Pagination werden bei Usern
-    // mit vielen (z.B. taeglich wiederkehrenden) Terminen NUR die ersten ~250
-    // Termine ab Fensterbeginn geladen - alles Spaetere im Zeitraum faellt
-    // komplett unter den Tisch. Das fuehrte dazu, dass z.B. der aktuell
-    // betrachtete Monat je nach Fensterlage mal Termine zeigte, mal nicht
-    // ("Termine erscheinen kurz und verschwinden wieder" beim Navigieren).
-    // Sicherheitsgrenze: max. 10 Seiten (=2500 Termine), damit ein einzelner
-    // User mit extrem vielen Terminen die Funktion nicht dauerhaft blockiert.
-    const events: R[] = []
-    let seiten = 0
+    // WICHTIG: Graph liefert bei calendarView maximal $top Einträge PRO SEITE und verweist
+    // bei mehr Daten via "@odata.nextLink" auf die nächste Seite. Ohne Pagination fallen bei
+    // vielen (z. B. täglich wiederkehrenden) Terminen alle späteren im Zeitraum weg.
+    // Sicherheitsgrenze: max. 10 Seiten (= 2500 Termine) je Kalender.
     const MAX_SEITEN = 10
-    while (url && seiten < MAX_SEITEN) {
-      const res: Response = await fetch(url, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Prefer: 'outlook.timezone="W. Europe Standard Time"',
-        },
-      })
-      if (!res.ok) {
-        const body = await res.text().catch(() => '')
-        console.error(`[outlook-kalender] Graph-Fehler für user=${user.id} tenant=${tenantId}: HTTP ${res.status} ${body.slice(0, 500)}`)
-        return NextResponse.json({ eintraege: [], fehler: `Graph HTTP ${res.status}` })
+    async function ladeKalender(postfach: string | null): Promise<{ events: R[] } | { status: number }> {
+      const events: R[] = []
+      let url: string | undefined = kalenderAnsichtUrl(postfach, von!, bis!)
+      let seiten = 0
+      while (url && seiten < MAX_SEITEN) {
+        const res: Response = await fetch(url, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Prefer: 'outlook.timezone="W. Europe Standard Time"',
+          },
+        })
+        if (!res.ok) {
+          const body = await res.text().catch(() => '')
+          console.error(`[outlook-kalender] Graph-Fehler für user=${user!.id} tenant=${tenantId} geteilt=${!!postfach}: HTTP ${res.status} ${body.slice(0, 500)}`)
+          return { status: res.status }
+        }
+        const data = await res.json() as R
+        events.push(...((data.value ?? []) as R[]))
+        url = data['@odata.nextLink'] as string | undefined
+        seiten++
       }
-      const data = await res.json() as R
-      events.push(...((data.value ?? []) as R[]))
-      url = data['@odata.nextLink'] as string | undefined
-      seiten++
-    }
-    if (url) {
-      // Sicherheitsgrenze erreicht, es gaebe noch mehr Seiten - loggen, damit das
-      // auffaellt, statt still unvollstaendige Daten zu liefern.
-      console.warn(`[outlook-kalender] Seitenlimit (${MAX_SEITEN}) erreicht für user=${user.id} tenant=${tenantId} – Ergebnis evtl. unvollständig (${events.length} Termine geladen)`)
+      if (url) {
+        // Sicherheitsgrenze erreicht – loggen, statt still unvollständige Daten zu liefern.
+        console.warn(`[outlook-kalender] Seitenlimit (${MAX_SEITEN}) erreicht für user=${user!.id} tenant=${tenantId} – Ergebnis evtl. unvollständig (${events.length} Termine geladen)`)
+      }
+      return { events }
     }
 
-    const eintraege = events
-      .filter(e => !e.isCancelled)
-      .map(e => {
-        const allDay     = !!e.isAllDay
-        const startDate  = (e.start?.dateTime ?? '').slice(0, 10)
-        const endDate    = (e.end?.dateTime ?? '').slice(0, 10)
-        const startTime  = allDay ? null : (e.start?.dateTime ?? '').slice(11, 19)
-        const endTime    = allDay ? null : (e.end?.dateTime ?? '').slice(11, 19)
+    const eigene = await ladeKalender(null)
+    if ('status' in eigene) return NextResponse.json({ eintraege: [], fehler: `Graph HTTP ${eigene.status}` })
+    const eintraege = spiegelEintraege(eigene.events)
 
-        // Graph liefert bei Ganztags-Terminen das Enddatum EXKLUSIV (Tag danach) →
-        // für die Anzeige als Mehrtage-Balken einen Tag zurückrechnen.
-        let bisDatum: string | null = null
-        if (allDay && endDate && endDate !== startDate) {
-          const d = new Date(endDate + 'T00:00:00')
-          d.setDate(d.getDate() - 1)
-          bisDatum = d.toISOString().slice(0, 10)
+    // Kalender des gemeinsamen Postfachs (office@ …): nur mit Calendars.Read.Shared in der
+    // Verbindung. Scheitert er, bleiben die eigenen Termine stehen – der Hinweis kommt getrennt
+    // (ein "fehler" würde im Client auch die eigenen Termine zurückhalten).
+    const postfach = geteiltesPostfach(c.monitored_email, c.email_address)
+    let postfachHinweis: string | undefined
+    if (postfach) {
+      if (!hatGeteilteKalender(c.m365_scope)) {
+        postfachHinweis = `Der Kalender von ${postfach} wird noch nicht gespiegelt: Outlook unter Nachrichten › Einstellungen trennen und neu verbinden (Berechtigung Calendars.Read.Shared).`
+      } else {
+        const geteilt = await ladeKalender(postfach)
+        if ('status' in geteilt) {
+          postfachHinweis = geteilt.status === 403 || geteilt.status === 404
+            ? `Kein Zugriff auf den Kalender von ${postfach}: In Exchange fehlt der Vollzugriff auf das Postfach.`
+            : `Der Kalender von ${postfach} konnte nicht geladen werden (Graph HTTP ${geteilt.status}).`
+        } else {
+          eintraege.push(...spiegelEintraege(ohneEigene(geteilt.events, eigene.events), postfach))
         }
+      }
+    }
 
-        return {
-          id:           `o_${e.id}`,
-          datum:        startDate,
-          titel:        e.subject || '(kein Betreff)',
-          typ:          'outlook' as const,
-          art:          'outlook',
-          ganztags:     allDay,
-          uhrzeit_von:  startTime,
-          uhrzeit_bis:  endTime,
-          bis_datum:    bisDatum,
-          ueberfaellig: false,
-          erledigt:     false,
-          href:         e.webLink ?? '#',
-          // In Outlook als „Privat“ markiert → im CRM-Kalender mit Schloss (nur der Besitzer sieht seine Spiegelung)
-          ist_privat:   e.sensitivity === 'private',
-        }
-      })
-      .filter(e => !!e.datum)
-
-    return NextResponse.json({ eintraege })
+    return NextResponse.json({ eintraege, ...(postfachHinweis ? { postfachHinweis } : {}) })
   } catch (err) {
     // Best-effort: Outlook-Spiegelung darf den CRM-Kalender nie zum Absturz bringen.
     // Trotzdem loggen (statt lautlos zu verschlucken) – sonst ist ein Fehler wie ein

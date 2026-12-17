@@ -218,6 +218,7 @@ export type KalenderEintrag = {
   kontaktName?: string | null
   firmaName?: string | null
   stufe?: string
+  postfach?: string            // Outlook: Termin aus dem Kalender des gemeinsamen Postfachs
 }
 
 type ViewMode = 'zeitachse' | 'monat' | 'jahr'
@@ -968,6 +969,9 @@ function ZeitachseView({
                     Zur Firma →
                   </a>
                 )}
+                {viewAkt.typ === 'outlook' && viewAkt.postfach && (
+                  <span className="self-center text-xs text-s112-muted">Kalender von {viewAkt.postfach}</span>
+                )}
                 {viewAkt.typ === 'outlook' && viewAkt.href && viewAkt.href !== '#' && (
                   <a href={viewAkt.href} target="_blank" rel="noopener noreferrer"
                     className="border border-s112-blue-300 text-s112-blue-700 px-4 py-1.5 rounded-lg text-sm font-medium hover:bg-s112-blue-50">
@@ -1486,6 +1490,8 @@ export default function CRMUebersichtClient({ eintraege, heute, userProfiles = {
   const [outlookEintraege, setOutlookEintraege] = useState<KalenderEintrag[]>([])
   // KAN-125: Outlook-Verbindung muss neu hergestellt werden (Hinweis statt stiller Leere)
   const [outlookNeuVerbinden, setOutlookNeuVerbinden] = useState<string | null>(null)
+  // Kalender des gemeinsamen Postfachs (office@ …) nicht ladbar – die eigenen Termine bleiben
+  const [postfachHinweis, setPostfachHinweis] = useState<string | null>(null)
   // nur bei einem Monatswechsel neu laden (Jahr/Monat als Zahlen)
   const outlookJahr = current.getFullYear(), outlookMonat = current.getMonth()
   useEffect(() => {
@@ -1504,6 +1510,7 @@ export default function CRMUebersichtClient({ eintraege, heute, userProfiles = {
         // erfolgreich geladenen Termine mit der leeren Liste überschreiben.
         setOutlookNeuVerbinden(json.neuVerbinden ? String(json.fehler ?? '') : null)
         if (json.fehler) return
+        setPostfachHinweis(typeof json.postfachHinweis === 'string' ? json.postfachHinweis : null)
         setOutlookEintraege((json.eintraege ?? []) as KalenderEintrag[])
       })
       .catch(() => { /* Netzwerkfehler: zuletzt erfolgreich geladene Termine unveraendert lassen */ })
@@ -1557,6 +1564,11 @@ export default function CRMUebersichtClient({ eintraege, heute, userProfiles = {
         <div className="rounded-lg border border-s112-warn/30 bg-s112-warn-bg/40 px-3 py-2 text-sm text-s112-text-1" role="status">
           Outlook-Termine fehlen: {outlookNeuVerbinden}{' '}
           <a href="/nachrichten" className="font-medium text-s112-teal underline">Unter Nachrichten neu verbinden</a>
+        </div>
+      )}
+      {postfachHinweis && !outlookNeuVerbinden && (
+        <div className="rounded-lg border border-s112-warn/30 bg-s112-warn-bg/40 px-3 py-2 text-sm text-s112-text-1" role="status">
+          {postfachHinweis}
         </div>
       )}
       {/* ── Seitentitel ── */}
