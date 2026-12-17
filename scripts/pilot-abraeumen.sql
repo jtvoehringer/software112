@@ -1,23 +1,38 @@
 -- ════════════════════════════════════════════════════════════════════════════════════════════════════════════
--- pilot-abraeumen.sql – Pilotabschluss Gebeshuber: Bewegungsdaten abräumen, Stammdaten behalten (KAN-185)
+-- pilot-abraeumen.sql – Pilotabschluss Gebeshuber: Bewegungsdaten und CRM abräumen, Stammdaten behalten (KAN-185)
 -- ════════════════════════════════════════════════════════════════════════════════════════════════════════════
 --
 -- ZWECK
 --   Für „Weingut Johannes Gebeshuber“ (097f67ed-…) und „Spaetrot Gebeshuber GmbH“ (0569d025-…) alle Bewegungsdaten
---   der Pilotphase löschen; Stammdaten bleiben. Echtbetrieb ab 01.01.2027 – der Eröffnungsbestand zum 01.01.2027
---   (Wein in Gebinden, Flaschenlager, Kontensalden …) wird DANACH in der App erfasst.
+--   der Pilotphase und das gesamte CRM (Kontakte, Firmen samt Verlauf) löschen; die übrigen Stammdaten bleiben.
+--   Echtbetrieb ab 01.01.2027 – der Eröffnungsbestand zum 01.01.2027 (Wein in Gebinden, Flaschenlager,
+--   Kontensalden …) wird DANACH in der App erfasst, Firmen und Kontakte werden DANACH neu importiert.
+--
+-- ENTSCHEIDUNGEN JÖRGEN (08.12.2026 – ersetzt „CRM behalten“ vom 02.10.2026)
+--   • Kontakte und Firmen bleiben NICHT stehen: Es sind reine Testdaten (auch Newsletter-Anmeldungen und
+--     Kundennummern), sie werden vollständig entfernt und mit dem aktuellsten Stand neu importiert (Firmen vor
+--     Kontakten). Mit ihnen geht alles, was an ihnen hängt: Aktivitäten (E-Mail-Verlauf) samt Dokumenten, Pipeline
+--     samt Verlauf, Lieferadressen, Kontakt-Firma-Zuordnungen, Kontakt-Präferenzen, Einwilligungen
+--     (datenschutz_consents) und ignorierte Dubletten. Der Kundennummernkreis (account_zaehler) startet neu,
+--     ebenso die BMD-Personenkonten (debitor_nr/kreditor_nr stehen an Kontakten und Firmen).
+--   • CRM-Gemeinschaft: Spaetrot verwendet die Kontakte und Firmen von Gebeshuber (crm_freigaben) – es gibt nur EIN
+--     CRM und einen Import. Deshalb zuerst die Bewegungsdaten BEIDER Betriebe (Verkäufe, Rechnungen, Aufträge …
+--     verweisen aus Spaetrot auf Kontakte/Firmen von Gebeshuber), erst danach das CRM (Abschnitt 2b). Die Freigabe
+--     selbst (crm_freigaben) bleibt, ebenso Rabattgruppen und die Liste ignorierter Lead-Absender
+--     (email_lead_ignoriert – Einstellung, hängt an keinem Kontakt). Verweist ein DRITTER Betrieb auf Kontakte oder
+--     Firmen der beiden, bricht die Vorprüfung ab.
 --
 -- ENTSCHEIDUNGEN JÖRGEN (02.10.2026)
---   • Behalten: CRM samt Aktivitäten, Aktivitäts-Dokumenten und Pipeline; Protokolle (bestandsprotokoll,
---     system_ereignisse), Wetterdaten, Morgenberichte; Anlagen (ea_anlagen, AfA-Stammdaten); abgegebene Meldungen.
+--   • Behalten: Protokolle (bestandsprotokoll, system_ereignisse), Wetterdaten, Morgenberichte; Anlagen (ea_anlagen,
+--     AfA-Stammdaten); abgegebene Meldungen.
 --   • Abräumen (Nachtrag 02.10.2026): auch die Daueraufträge (ea_dauerauftraege samt ea_dauerauftrag_log) – sie werden
 --     für 2027 neu angelegt; sonst buchten fällige Termine nach dem Abräumen weiter in den Dezember 2026.
 --   • Abräumen: auch die Weinjahrgänge (samt Lesen und Lesedaten) – AUSSER ein Jahrgang hat eine abgegebene
 --     AMA-Erntemeldung (Status nicht entwurf/bereit). Abgegebene Meldungen werden nie gelöscht (KAN-37, Sperre gilt
 --     auch für Service-Role und SQL-Editor); mit ihnen bleiben ihr Jahrgang, dessen Lesen und Lesedaten stehen
 --     (s112_lese_meldesperre sperrt sie ohnehin). Offene Meldungen (entwurf/bereit) werden gelöscht.
---   • Nummernkreise auf „Start 2027“ zurücksetzen (siehe unten); Kunden-/Account- und BMD-Personenkonten-Zähler
---     bleiben unverändert (sie hängen an den Stammdaten).
+--   • Nummernkreise auf „Start 2027“ zurücksetzen (siehe unten) – seit 08.12.2026 auch Kunden-/Account- und
+--     BMD-Personenkonten-Zähler, weil Kontakte und Firmen neu importiert werden.
 --
 -- NUMMERNKREISE (abgeleitet aus den get_next_*-Funktionen)
 --   rechnung_zaehler      = 1, rechnung_zaehler_jahr = 2027  get_next_rechnungsnummer vergibt den GESPEICHERTEN Wert
@@ -42,12 +57,21 @@
 --   kellerbuch_abschluesse        KAN-192: Kellerbuch-Abschlüsse des Pilotbetriebs abgeräumt (unwiderruflich, Wartung mit
 --                                 s112.loeschen_erlaubt) – sonst sperrten sie den Eröffnungsbestand 2027 nicht, aber
 --                                 widersprächen dem leeren Kellerbuch.
---   NICHT angefasst: export_zaehler, account_zaehler, bmd_debitor_zaehler, bmd_kreditor_zaehler, ki_abfragen_zaehler, Kundennummer.
+--   angebot_, auftrag_, lieferschein_, gutschrift_, storno_zaehler = 1   Die Nummern tragen das Jahr (AN-/AB-/LS-/
+--                                 GS-/ST-JJJJ-NNNN, s112_*nummer_ziehen vergibt den gespeicherten Wert) – ihre Belege
+--                                 werden abgeräumt, 2027 beginnt bei 0001.
+--   account_zaehler       = 1     get_next_accountnummer vergibt den gespeicherten Wert (Default 1) → <Präfix>-0001
+--                                 (Gebeshuber: AN-0001). Der Import (/api/import) zieht je Zeile die nächste Nummer
+--                                 aus diesem Kreis; mitgebrachte Nummern (DKB DebitorNr.) landen bei Firmen in
+--                                 debitor_nr, nicht in der Accountnummer. Nach dem Import ist nichts nachzustellen.
+--   bmd_debitor_zaehler, bmd_kreditor_zaehler = 0   get_next_personenkonto erhöht zuerst (Default 0).
+--   NICHT angefasst: export_zaehler, ki_abfragen_zaehler, tenants.kundennummer (Kundennummer des Betriebs bei uns).
 --
 -- ABLAUF (alles in EINER Transaktion – jeder Fehler und jede fehlgeschlagene Prüfung rollt ALLES zurück)
 --   0. Vorprüfungen: Rolle (nie authenticated/anon), Betriebsnamen passen zu den IDs, jede Tabelle in public ist in
 --      _pilot_tabellen eingeordnet (neue Tabellen seit KAN-185 → Abbruch, bitte einordnen), keine Buchungen fremder
---      Betriebe in den Gebinden (Kellergemeinschaft). Sperren: SHARE-Lock auf alle Mandantentabellen (andere Betriebe
+--      Betriebe in den Gebinden (Kellergemeinschaft), keine Verweise dritter Betriebe auf Kontakte/Firmen der
+--      Betriebe (CRM-Gemeinschaft). Sperren: SHARE-Lock auf alle Mandantentabellen (andere Betriebe
 --      warten die paar Sekunden mit dem Schreiben, die Prüfung „andere unverändert“ bleibt so eindeutig).
 --   1. Vorher-Kennzahlen je Tabelle und Betrieb (+ „andere“ = alle übrigen Betriebe) in pg_temp.pilot_kennzahlen.
 --   2. Löschen je Betrieb mit Wartungs-Kennzeichen set_config('s112.loeschen_erlaubt', <tenant>, true)
@@ -57,6 +81,8 @@
 --      session_replication_role/DISABLE TRIGGER: FK-Prüfungen, Kaskaden und das Bestandsprotokoll laufen mit –
 --      jede gelöschte Zeile steht danach im bestandsprotokoll. Reihenfolge wie s112_mandant_loeschen (NO ACTION/
 --      RESTRICT zuerst), Kinder ohne tenant_id ausdrücklich vor den Eltern (KAN-124).
+--  2b. CRM löschen – erst wenn die Bewegungsdaten ALLER Betriebe weg sind: zuerst alles, was an Kontakten und Firmen
+--      hängt (je Betrieb), dann Kontakte, zuletzt Firmen.
 --   3. Nummernkreise zurücksetzen.
 --   4. Nachher-Kennzahlen und Prüfungen (RAISE EXCEPTION bei Abweichung): abzuräumende Tabellen = erwartet (0 bzw.
 --      Zeilen abgegebener Meldungen), Stammdaten unverändert, andere Betriebe unverändert, Protokolle nur gewachsen,
@@ -72,7 +98,9 @@
 --   b) Mitte Dezember: vorher Export (scripts/pilot-abraeumen-export.sql) und Backup-Stand prüfen (siehe RÜCKWEG),
 --      Benutzer informieren, v_probelauf := false setzen, ausführen. Ergebnis: Tabelle mit allen Kennzahlen.
 --   c) Danach: scripts/fk-waisen.sql (0 Zeilen erwartet), Supabase Security Advisor unverändert, App-Stichprobe
---      (Kellerbuch leer, Gebinde leer, Stammdaten da), Eröffnungsbestand 01.01.2027 erfassen.
+--      (Kellerbuch leer, Gebinde leer, CRM leer, übrige Stammdaten da), Firmen und danach Kontakte neu importieren
+--      (Zuordnung Kontakt → Firma prüfen, Datenkorrekturen aus KAN-490/KAN-491 im Import bzw. danach erneut anwenden,
+--      Kundennummern-Zähler siehe NUMMERNKREISE), Eröffnungsbestand 01.01.2027 erfassen.
 --   Fehler „lock timeout“: eine andere Sitzung hält gerade eine Tabelle – einfach erneut ausführen.
 --
 -- RÜCKWEG
@@ -80,7 +108,8 @@
 --   notieren (bei PITR: Uhrzeit unmittelbar vor dem Lauf festhalten); (2) CSV-Export der betroffenen Daten mit
 --   scripts/pilot-abraeumen-export.sql. Ein Restore setzt die GANZE Datenbank zurück (auch andere Betriebe) – daher
 --   gezielte Wiederherstellung einzelner Zeilen aus dem Export bzw. aus bestandsprotokoll (alt = komplette Zeile
---   jeder gelöschten Buchung). Storage-Dateien (Belege) werden NICHT gelöscht und bleiben verfügbar.
+--   jeder gelöschten Buchung). Kontakte, Firmen und ihr Verlauf stehen NICHT im bestandsprotokoll – für sie gibt es
+--   nur den Export (und den Neu-Import). Storage-Dateien (Belege, Dokumente zu Aktivitäten) werden NICHT gelöscht.
 --
 -- STAGING-TEST: Variante mit dem Demo-Betrieb Musterhof (c_betriebe/c_namen ersetzen) nur mit v_probelauf := true –
 --   für Musterhof ist der echte Lauf gesperrt.
@@ -175,15 +204,22 @@ INSERT INTO pilot_tabellen (tabelle, art, eltern, fk, tspalte) VALUES
   ('psm_uebermittlungen', 'abräumen', NULL, NULL, 'tenant_id'),
   ('reifemessungen', 'abräumen', NULL, NULL, 'tenant_id'),
   ('ernte_gst_abgeschlossen', 'abräumen', NULL, NULL, 'tenant_id'),
+  -- Nachtrag 08.12.2026 (Entscheidung Jörgen): das CRM wird vollständig entfernt und neu importiert – Abschnitt 2b
+  ('kontakte', 'abräumen', NULL, NULL, 'tenant_id'),
+  ('firmen', 'abräumen', NULL, NULL, 'tenant_id'),
+  ('kontakt_firmen', 'abräumen', 'kontakte', 'kontakt_id', 'tenant_id'),
+  ('kontakt_praeferenzen', 'abräumen', 'kontakte', 'kontakt_id', 'tenant_id'),
+  ('lieferadressen', 'abräumen', NULL, NULL, 'tenant_id'),
+  ('datenschutz_consents', 'abräumen', NULL, NULL, 'tenant_id'),
+  ('crm_dubletten_ignoriert', 'abräumen', NULL, NULL, 'tenant_id'),
+  ('aktivitaeten', 'abräumen', NULL, NULL, 'tenant_id'),
+  ('aktivitaet_dokumente', 'abräumen', NULL, NULL, 'tenant_id'),
+  ('pipeline_eintraege', 'abräumen', NULL, NULL, 'tenant_id'),
+  ('pipeline_verlauf', 'abräumen', 'pipeline_eintraege', 'pipeline_id', 'tenant_id'),
   -- Nummernkreis
   ('transaktionszaehler', 'nummernkreis', NULL, NULL, 'tenant_id'),
-  -- Behalten (Liste Jörgen 02.10.2026)
-  ('kontakte', 'behalten', NULL, NULL, 'tenant_id'),
-  ('firmen', 'behalten', NULL, NULL, 'tenant_id'),
+  -- Behalten (Liste Jörgen 02.10.2026; ohne Kontakte, Firmen, Aktivitäten und Pipeline – siehe Nachtrag 08.12.2026)
   ('rabattgruppen', 'behalten', NULL, NULL, 'tenant_id'),
-  ('aktivitaeten', 'behalten', NULL, NULL, 'tenant_id'),
-  ('aktivitaet_dokumente', 'behalten', NULL, NULL, 'tenant_id'),
-  ('pipeline_eintraege', 'behalten', NULL, NULL, 'tenant_id'),
   ('weingarten', 'behalten', NULL, NULL, 'tenant_id'),
   ('grundstuecke', 'behalten', NULL, NULL, 'tenant_id'),
   ('lagen', 'behalten', NULL, NULL, 'tenant_id'),
@@ -216,18 +252,12 @@ INSERT INTO pilot_tabellen (tabelle, art, eltern, fk, tspalte) VALUES
   ('morgenberichte', 'behalten', NULL, NULL, 'tenant_id'),
   -- Nachtrag 14.11.2026: Stammdaten der neuen Module (bleiben)
   ('kellermittel', 'behalten', NULL, NULL, 'tenant_id'),
-  ('lieferadressen', 'behalten', NULL, NULL, 'tenant_id'),
   ('grundstueck_recht', 'behalten', NULL, NULL, 'tenant_id'),
   ('export_registrierungen', 'behalten', NULL, NULL, 'tenant_id'),
   -- In keiner Liste – bleibt (im Bericht KAN-185 genannt)
-  ('crm_freigaben', 'bleibt-ungelistet', NULL, NULL, 'eigentuemer_tenant_id'),
-  ('kontakt_firmen', 'bleibt-ungelistet', 'kontakte', 'kontakt_id', 'tenant_id'),
-  ('kontakt_praeferenzen', 'bleibt-ungelistet', 'kontakte', 'kontakt_id', 'tenant_id'),
-  ('pipeline_verlauf', 'bleibt-ungelistet', 'pipeline_eintraege', 'pipeline_id', 'tenant_id'),
+  ('crm_freigaben', 'bleibt-ungelistet', NULL, NULL, 'eigentuemer_tenant_id'),   -- CRM-Gemeinschaft Gebeshuber/Spaetrot bleibt eingerichtet
   ('weingarten_rebsorten', 'bleibt-ungelistet', 'weingarten', 'weingarten_id', 'tenant_id'),
-  ('crm_dubletten_ignoriert', 'bleibt-ungelistet', NULL, NULL, 'tenant_id'),
-  ('datenschutz_consents', 'bleibt-ungelistet', NULL, NULL, 'tenant_id'),
-  ('email_lead_ignoriert', 'bleibt-ungelistet', NULL, NULL, 'tenant_id'),
+  ('email_lead_ignoriert', 'bleibt-ungelistet', NULL, NULL, 'tenant_id'),   -- Einstellung (ignorierte Absender), hängt an keinem Kontakt
   ('saetze_massnahmen', 'bleibt-ungelistet', NULL, NULL, 'tenant_id'),
   ('buchhaltung_export_protokoll', 'bleibt-ungelistet', NULL, NULL, 'tenant_id'),
   ('benachrichtigungen', 'bleibt-ungelistet', NULL, NULL, 'tenant_id'),
@@ -324,6 +354,7 @@ DECLARE
   v_jg       uuid[];          -- geschützte Jahrgänge (mit abgegebener AMA-Erntemeldung) des aktuellen Betriebs
   v_jg_alle  jsonb := '{}';   -- für den Bericht: Betrieb → Jahrgänge, die stehen bleiben
   v_belege   bigint := 0;
+  v_dokumente bigint := 0;    -- Dateien zu Aktivitäten im Storage (bleiben liegen)
   v_details  jsonb;
   v_suffix_alt jsonb;         -- Rechnungs-Suffix vorher je Betrieb (Bericht)
   r          record;
@@ -378,6 +409,30 @@ BEGIN
     RAISE EXCEPTION 'In Gebinden der Betriebe liegen % Buchungen anderer Betriebe (Kellergemeinschaft) – erst dort bereinigen. Nichts geändert.', v_n;
   END IF;
 
+  -- CRM-Gemeinschaft: Kontakte und Firmen der Betriebe werden gelöscht (Abschnitt 2b) – verweist ein DRITTER Betrieb
+  -- auf sie, wäre das dessen Datenverlust (SET NULL) bzw. ein Abbruch mitten im Lauf (NO ACTION). Verweise der
+  -- Betriebe untereinander (Spaetrot → Gebeshuber) sind erwartet: Deren Zeilen werden vorher abgeräumt.
+  v_txt := NULL;
+  FOR r IN
+    SELECT c.conrelid::regclass AS tabelle, a.attname AS spalte, c.confrelid::regclass AS ziel, z.attname AS zielspalte
+      FROM pg_constraint c
+      JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+      JOIN pg_attribute z ON z.attrelid = c.confrelid AND z.attnum = c.confkey[1]
+     WHERE c.contype = 'f' AND c.connamespace = 'public'::regnamespace AND cardinality(c.conkey) = 1
+       AND c.confrelid IN ('public.kontakte'::regclass, 'public.firmen'::regclass)
+       AND EXISTS (SELECT 1 FROM pg_attribute t WHERE t.attrelid = c.conrelid AND t.attname = 'tenant_id' AND NOT t.attisdropped)
+     ORDER BY 1, 2
+  LOOP
+    EXECUTE format('SELECT count(*) FROM %s x JOIN %s z ON z.%I = x.%I WHERE z.tenant_id = ANY ($1) AND x.tenant_id <> ALL ($1)',
+                   r.tabelle, r.ziel, r.zielspalte, r.spalte) INTO v_n USING c_betriebe;
+    IF v_n > 0 THEN
+      v_txt := concat_ws(', ', v_txt, format('%s.%s (%s)', r.tabelle, r.spalte, v_n));
+    END IF;
+  END LOOP;
+  IF v_txt IS NOT NULL THEN
+    RAISE EXCEPTION 'Andere Betriebe verweisen auf Kontakte/Firmen der Betriebe (CRM-Gemeinschaft): % – erst dort bereinigen bzw. den Betrieb in c_betriebe aufnehmen. Nichts geändert.', v_txt;
+  END IF;
+
   -- ── 1. Vorher-Kennzahlen ─────────────────────────────────────────────────────────────────────────────────
   PERFORM pg_temp.pilot_zaehlen('vorher', c_betriebe, c_namen);
 
@@ -412,6 +467,9 @@ BEGIN
   SELECT count(*) INTO v_belege FROM storage.objects o
    WHERE o.name IN (SELECT b.storage_pfad FROM public.ea_belege b WHERE b.tenant_id = ANY (c_betriebe) AND b.storage_pfad IS NOT NULL);
 
+  SELECT count(*) INTO v_dokumente FROM storage.objects o
+   WHERE o.name IN (SELECT d.storage_pfad FROM public.aktivitaet_dokumente d WHERE d.tenant_id = ANY (c_betriebe) AND d.storage_pfad IS NOT NULL);
+
   -- Nummernkreise vorher
   INSERT INTO pg_temp.pilot_kennzahlen (tabelle, art, betrieb, tenant_id, reihe, vorher, erwartet)
   SELECT 'tenant_einstellungen.' || z.feld, 'nummernkreis-wert', c_namen[u.o], e.tenant_id, u.o::int, z.wert, z.soll
@@ -422,6 +480,14 @@ BEGIN
                                ('charge_zaehler', e.charge_zaehler::bigint, 1::bigint),
                                ('weinausbau_zaehler', e.weinausbau_zaehler::bigint, 1::bigint),   -- KAN-192
                                ('liefernummer_zaehler', e.liefernummer_zaehler::bigint, 0::bigint),
+                               ('angebot_zaehler', e.angebot_zaehler::bigint, 1::bigint),
+                               ('auftrag_zaehler', e.auftrag_zaehler::bigint, 1::bigint),
+                               ('lieferschein_zaehler', e.lieferschein_zaehler::bigint, 1::bigint),
+                               ('gutschrift_zaehler', e.gutschrift_zaehler::bigint, 1::bigint),
+                               ('storno_zaehler', e.storno_zaehler::bigint, 1::bigint),
+                               ('account_zaehler', e.account_zaehler::bigint, 1::bigint),   -- 08.12.2026: Kundennummern neu
+                               ('bmd_debitor_zaehler', e.bmd_debitor_zaehler::bigint, 0::bigint),
+                               ('bmd_kreditor_zaehler', e.bmd_kreditor_zaehler::bigint, 0::bigint),
                                ('export_zaehler', e.export_zaehler::bigint, e.export_zaehler::bigint)) AS z(feld, wert, soll);   -- bleibt (ohne Jahr)
   SELECT jsonb_object_agg(e.tenant_id::text, COALESCE(e.rechnung_suffix, '')) INTO v_suffix_alt
     FROM public.tenant_einstellungen e WHERE e.tenant_id = ANY (c_betriebe);
@@ -550,11 +616,41 @@ BEGIN
     UPDATE public.tenant_einstellungen
        SET rechnung_zaehler = 1, rechnung_zaehler_jahr = c_jahr, charge_zaehler = 1, liefernummer_zaehler = 0,
            weinausbau_zaehler = 1,   -- KAN-192: Chargennummer WA-2027-001
+           angebot_zaehler = 1, auftrag_zaehler = 1, lieferschein_zaehler = 1, gutschrift_zaehler = 1, storno_zaehler = 1,   -- Nummern mit Jahr
+           account_zaehler = 1, bmd_debitor_zaehler = 0, bmd_kreditor_zaehler = 0,   -- 08.12.2026: Kontakte und Firmen werden neu importiert
            journal_ab = NULL,   -- KAN-40: Journal nach dem Eröffnungsbestand 2027 neu eröffnen (journal_eroeffnen)
            -- Rechnungsnummer mit Jahr: fehlt ein Platzhalter ({JJ}/{JJJJ}), „/{JJ}“ an den Suffix-Text anhängen
            rechnung_suffix = CASE WHEN COALESCE(rechnung_suffix, '') LIKE '%{JJ%' THEN rechnung_suffix
                                   ELSE COALESCE(rechnung_suffix, '') || '/{JJ}' END
      WHERE tenant_id = v_t;
+  END LOOP;
+
+  -- ── 2b. CRM (Entscheidung 08.12.2026) ────────────────────────────────────────────────────────────────────
+  -- Erst jetzt: Die Bewegungsdaten BEIDER Betriebe sind weg – Verkäufe, Rechnungen, Aufträge … von Spaetrot verwiesen
+  -- auf Kontakte und Firmen von Gebeshuber (CRM-Gemeinschaft; auftraege/traubenverkauf sind NO ACTION).
+  -- Durchgang 1: alles, was an Kontakten und Firmen hängt (Kinder ohne tenant_id ausdrücklich, nicht per Kaskade).
+  FOR v_i IN 1 .. array_length(c_betriebe, 1) LOOP
+    v_t := c_betriebe[v_i];
+    PERFORM set_config('s112.loeschen_erlaubt', v_t::text, true);
+    DELETE FROM public.lieferadressen WHERE tenant_id = v_t;
+    DELETE FROM public.kontakt_firmen WHERE kontakt_id IN (SELECT id FROM public.kontakte WHERE tenant_id = v_t)
+                                         OR firma_id IN (SELECT id FROM public.firmen WHERE tenant_id = v_t);
+    DELETE FROM public.kontakt_praeferenzen WHERE kontakt_id IN (SELECT id FROM public.kontakte WHERE tenant_id = v_t);
+    DELETE FROM public.datenschutz_consents WHERE tenant_id = v_t;
+    DELETE FROM public.crm_dubletten_ignoriert WHERE tenant_id = v_t;
+    DELETE FROM public.aktivitaet_dokumente WHERE tenant_id = v_t
+                                               OR aktivitaet_id IN (SELECT id FROM public.aktivitaeten WHERE tenant_id = v_t);
+    DELETE FROM public.aktivitaeten WHERE tenant_id = v_t;
+    DELETE FROM public.pipeline_verlauf WHERE pipeline_id IN (SELECT id FROM public.pipeline_eintraege WHERE tenant_id = v_t);
+    DELETE FROM public.pipeline_eintraege WHERE tenant_id = v_t;
+  END LOOP;
+  -- Durchgang 2: Kontakte vor Firmen (kontakte.firma_id). Die Stammdaten-Löschsperre (a_stammdaten_loeschsperre) öffnet
+  -- das Wartungs-Kennzeichen über s112_wartung_frei.
+  FOR v_i IN 1 .. array_length(c_betriebe, 1) LOOP
+    v_t := c_betriebe[v_i];
+    PERFORM set_config('s112.loeschen_erlaubt', v_t::text, true);
+    DELETE FROM public.kontakte WHERE tenant_id = v_t;
+    DELETE FROM public.firmen WHERE tenant_id = v_t;
   END LOOP;
   PERFORM set_config('s112.loeschen_erlaubt', '', true);
   PERFORM set_config('s112.freeze_frei', '', true);
@@ -566,6 +662,10 @@ BEGIN
             CROSS JOIN LATERAL (VALUES ('rechnung_zaehler', e.rechnung_zaehler::bigint), ('rechnung_zaehler_jahr', e.rechnung_zaehler_jahr::bigint),
                                        ('charge_zaehler', e.charge_zaehler::bigint), ('liefernummer_zaehler', e.liefernummer_zaehler::bigint),
                                        ('weinausbau_zaehler', e.weinausbau_zaehler::bigint),
+                                       ('angebot_zaehler', e.angebot_zaehler::bigint), ('auftrag_zaehler', e.auftrag_zaehler::bigint),
+                                       ('lieferschein_zaehler', e.lieferschein_zaehler::bigint), ('gutschrift_zaehler', e.gutschrift_zaehler::bigint),
+                                       ('storno_zaehler', e.storno_zaehler::bigint), ('account_zaehler', e.account_zaehler::bigint),
+                                       ('bmd_debitor_zaehler', e.bmd_debitor_zaehler::bigint), ('bmd_kreditor_zaehler', e.bmd_kreditor_zaehler::bigint),
                                        ('export_zaehler', e.export_zaehler::bigint)) AS x(feld, wert)
            WHERE e.tenant_id = ANY (c_betriebe)) z
    WHERE k.art = 'nummernkreis-wert' AND k.tenant_id = z.tenant_id AND k.tabelle = 'tenant_einstellungen.' || z.feld;
@@ -632,7 +732,8 @@ BEGIN
                                FROM pg_temp.pilot_kennzahlen WHERE art = 'nummernkreis-wert'),
            'rechnung_suffix', jsonb_build_object('vorher', v_suffix_alt, 'nachher',
               (SELECT jsonb_object_agg(e.tenant_id::text, e.rechnung_suffix) FROM public.tenant_einstellungen e WHERE e.tenant_id = ANY (c_betriebe))),
-           'belegdateien_im_storage_unveraendert', v_belege)
+           'belegdateien_im_storage_unveraendert', v_belege,
+           'aktivitaets_dokumente_im_storage_unveraendert', v_dokumente)
     INTO v_details;
 
   SELECT string_agg(format('%s – %s: %s → %s', betrieb, tabelle, vorher, nachher), E'\n' ORDER BY reihe, tabelle) INTO v_txt
@@ -640,12 +741,12 @@ BEGIN
    WHERE tenant_id IS NOT NULL AND art IN ('abräumen', 'nummernkreis', 'nummernkreis-wert') AND (vorher <> 0 OR nachher <> 0);
 
   IF v_probelauf THEN
-    RAISE EXCEPTION E'PROBELAUF (zurückgerollt): alle Prüfungen grün, nichts geändert.\nStehen bleibende Jahrgänge (abgegebene AMA-Meldung): %\nBelegdateien im Storage (bleiben): %\nRechnungs-Suffix: % → %\n%',
-      v_jg_alle, v_belege, v_suffix_alt, v_details -> 'rechnung_suffix' -> 'nachher', COALESCE(v_txt, '(keine Bewegungsdaten)');
+    RAISE EXCEPTION E'PROBELAUF (zurückgerollt): alle Prüfungen grün, nichts geändert.\nStehen bleibende Jahrgänge (abgegebene AMA-Meldung): %\nBelegdateien im Storage (bleiben): %, Dokumente zu Aktivitäten im Storage (bleiben): %\nRechnungs-Suffix: % → %\n%',
+      v_jg_alle, v_belege, v_dokumente, v_suffix_alt, v_details -> 'rechnung_suffix' -> 'nachher', COALESCE(v_txt, '(keine Bewegungsdaten)');
   END IF;
 
   INSERT INTO public.system_ereignisse (art, quelle, meldung, tenant_id, user_id, details)
-  VALUES ('db', 'pilot-abraeumen', 'KAN-185 Pilotabschluss, Echtbetrieb ab 01.01.2027 – Bewegungsdaten abgeräumt, Nummernkreise zurückgesetzt',
+  VALUES ('db', 'pilot-abraeumen', 'KAN-185 Pilotabschluss, Echtbetrieb ab 01.01.2027 – Bewegungsdaten und CRM abgeräumt, Nummernkreise zurückgesetzt',
           NULL, NULL, v_details);
   RAISE NOTICE 'Pilotabschluss KAN-185 durchgeführt: %', v_details;
 END
