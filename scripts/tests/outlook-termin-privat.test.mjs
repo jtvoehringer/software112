@@ -60,9 +60,11 @@ describe('Private Termine: Schloss und Sicht der anderen', () => {
   })
 
   test('Outlook-Spiegelung liest die Vertraulichkeit und kennzeichnet private Termine', () => {
-    const r = quelle('src/app/api/crm/outlook-kalender/route.ts')
+    // seit 17.12.2026 in kalenderSpiegel.ts (eigener und gemeinsamer Kalender), die Route nutzt es für beide
+    const r = quelle('src/lib/m365/kalenderSpiegel.ts')
     assert.match(r, /\$select=[^`]*sensitivity/)
     assert.match(r, /ist_privat:\s+e\.sensitivity === 'private'/)
+    assert.match(quelle('src/app/api/crm/outlook-kalender/route.ts'), /spiegelEintraege\(eigene\.events\)/)
   })
 
   test('Schloss an jeder Stelle, die einen privaten Termin zeigt', () => {
