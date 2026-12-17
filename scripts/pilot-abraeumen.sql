@@ -60,9 +60,10 @@
 --   angebot_, auftrag_, lieferschein_, gutschrift_, storno_zaehler = 1   Die Nummern tragen das Jahr (AN-/AB-/LS-/
 --                                 GS-/ST-JJJJ-NNNN, s112_*nummer_ziehen vergibt den gespeicherten Wert) – ihre Belege
 --                                 werden abgeräumt, 2027 beginnt bei 0001.
---   account_zaehler       = 1     get_next_accountnummer vergibt den gespeicherten Wert (Default 1) → K-0001.
---                                 ACHTUNG: Bringt der Import eigene Kundennummern mit, den Zähler danach in der
---                                 Mandantenverwaltung auf „höchste Nummer + 1“ stellen (der Import zählt nicht mit).
+--   account_zaehler       = 1     get_next_accountnummer vergibt den gespeicherten Wert (Default 1) → <Präfix>-0001
+--                                 (Gebeshuber: AN-0001). Der Import (/api/import) zieht je Zeile die nächste Nummer
+--                                 aus diesem Kreis; mitgebrachte Nummern (DKB DebitorNr.) landen bei Firmen in
+--                                 debitor_nr, nicht in der Accountnummer. Nach dem Import ist nichts nachzustellen.
 --   bmd_debitor_zaehler, bmd_kreditor_zaehler = 0   get_next_personenkonto erhöht zuerst (Default 0).
 --   NICHT angefasst: export_zaehler, ki_abfragen_zaehler, tenants.kundennummer (Kundennummer des Betriebs bei uns).
 --
