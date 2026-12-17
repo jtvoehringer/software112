@@ -15,7 +15,9 @@
 --      bzw. für TEIL A: \copy (<Abfrage TEIL A ohne Semikolon>) TO 'pilot-export.csv' WITH (FORMAT csv, HEADER)
 --      (\copy schreibt auf den eigenen Rechner; COPY … TO STDOUT funktioniert genauso über psql -c).
 --   Zusätzlich: Dashboard → Database → Backups – Datum des letzten Backups bzw. PITR-Zeitpunkt notieren.
---   Storage-Dateien (Belege) löscht pilot-abraeumen.sql nicht; sie brauchen keinen Export.
+--   Storage-Dateien (Belege, Dokumente zu Aktivitäten) löscht pilot-abraeumen.sql nicht; sie brauchen keinen Export.
+--   CRM (seit 08.12.2026 ebenfalls abgeräumt): eigener „TEIL A-CRM“ – Kontakte, Firmen und der E-Mail-Verlauf sind
+--   deutlich größer als die Bewegungsdaten (E-Mail-Texte); zeigt der SQL-Editor nicht alles, Weg C verwenden.
 
 -- ── TEIL A: alles in einer Abfrage ──────────────────────────────────────────────────────────────
 SELECT 'weinausbau' AS tabelle, x.tenant_id, to_jsonb(x) AS zeile FROM public.weinausbau x WHERE x.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
@@ -94,7 +96,7 @@ UNION ALL SELECT 'export_dokumente', p.tenant_id, to_jsonb(k) FROM public.export
 UNION ALL SELECT 'kosteneintrag_behaelter', p.tenant_id, to_jsonb(k) FROM public.kosteneintrag_behaelter k JOIN public.kosteneintraege p ON p.id = k.kosteneintrag_id WHERE p.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
 UNION ALL SELECT 'kosteneintrag_weingaerten', p.tenant_id, to_jsonb(k) FROM public.kosteneintrag_weingaerten k JOIN public.kosteneintraege p ON p.id = k.kosteneintrag_id WHERE p.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
 UNION ALL SELECT 'behandlung_grundstuecke', p.tenant_id, to_jsonb(k) FROM public.behandlung_grundstuecke k JOIN public.behandlungen p ON p.id = k.behandlung_id WHERE p.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
-UNION ALL SELECT 'tenant_einstellungen (Nummernkreise)', e.tenant_id, jsonb_build_object('rechnung_zaehler', e.rechnung_zaehler, 'rechnung_zaehler_jahr', e.rechnung_zaehler_jahr, 'charge_zaehler', e.charge_zaehler, 'liefernummer_zaehler', e.liefernummer_zaehler, 'export_zaehler', e.export_zaehler) FROM public.tenant_einstellungen e WHERE e.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
+UNION ALL SELECT 'tenant_einstellungen (Nummernkreise)', e.tenant_id, jsonb_build_object('rechnung_zaehler', e.rechnung_zaehler, 'rechnung_zaehler_jahr', e.rechnung_zaehler_jahr, 'charge_zaehler', e.charge_zaehler, 'liefernummer_zaehler', e.liefernummer_zaehler, 'export_zaehler', e.export_zaehler, 'weinausbau_zaehler', e.weinausbau_zaehler, 'angebot_zaehler', e.angebot_zaehler, 'auftrag_zaehler', e.auftrag_zaehler, 'lieferschein_zaehler', e.lieferschein_zaehler, 'gutschrift_zaehler', e.gutschrift_zaehler, 'storno_zaehler', e.storno_zaehler, 'account_zaehler', e.account_zaehler, 'bmd_debitor_zaehler', e.bmd_debitor_zaehler, 'bmd_kreditor_zaehler', e.bmd_kreditor_zaehler) FROM public.tenant_einstellungen e WHERE e.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
 ORDER BY 1, 2;
 
 -- TEIL A – Kontrolle: Zeilen je Tabelle
@@ -177,6 +179,35 @@ UNION ALL SELECT 'behandlung_grundstuecke' FROM public.behandlung_grundstuecke k
 UNION ALL SELECT 'tenant_einstellungen (Nummernkreise)' FROM public.tenant_einstellungen e WHERE e.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
 ) s GROUP BY 1 ORDER BY 1;
 
+-- ── TEIL A-CRM (Nachtrag 08.12.2026): Kontakte, Firmen und alles, was an ihnen hängt ─────────────────────────
+SELECT 'firmen' AS tabelle, x.tenant_id, to_jsonb(x) AS zeile FROM public.firmen x WHERE x.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
+UNION ALL SELECT 'kontakte' AS tabelle, x.tenant_id, to_jsonb(x) AS zeile FROM public.kontakte x WHERE x.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
+UNION ALL SELECT 'lieferadressen' AS tabelle, x.tenant_id, to_jsonb(x) AS zeile FROM public.lieferadressen x WHERE x.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
+UNION ALL SELECT 'datenschutz_consents' AS tabelle, x.tenant_id, to_jsonb(x) AS zeile FROM public.datenschutz_consents x WHERE x.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
+UNION ALL SELECT 'crm_dubletten_ignoriert' AS tabelle, x.tenant_id, to_jsonb(x) AS zeile FROM public.crm_dubletten_ignoriert x WHERE x.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
+UNION ALL SELECT 'aktivitaeten' AS tabelle, x.tenant_id, to_jsonb(x) AS zeile FROM public.aktivitaeten x WHERE x.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
+UNION ALL SELECT 'aktivitaet_dokumente' AS tabelle, x.tenant_id, to_jsonb(x) AS zeile FROM public.aktivitaet_dokumente x WHERE x.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
+UNION ALL SELECT 'pipeline_eintraege' AS tabelle, x.tenant_id, to_jsonb(x) AS zeile FROM public.pipeline_eintraege x WHERE x.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
+UNION ALL SELECT 'kontakt_firmen', p.tenant_id, to_jsonb(k) FROM public.kontakt_firmen k JOIN public.kontakte p ON p.id = k.kontakt_id WHERE p.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
+UNION ALL SELECT 'kontakt_praeferenzen', p.tenant_id, to_jsonb(k) FROM public.kontakt_praeferenzen k JOIN public.kontakte p ON p.id = k.kontakt_id WHERE p.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
+UNION ALL SELECT 'pipeline_verlauf', p.tenant_id, to_jsonb(k) FROM public.pipeline_verlauf k JOIN public.pipeline_eintraege p ON p.id = k.pipeline_id WHERE p.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
+ORDER BY 1, 2;
+
+-- TEIL A-CRM – Kontrolle: Zeilen je Tabelle
+SELECT tabelle, count(*) FROM (
+SELECT 'firmen' AS tabelle FROM public.firmen x WHERE x.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
+UNION ALL SELECT 'kontakte' AS tabelle FROM public.kontakte x WHERE x.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
+UNION ALL SELECT 'lieferadressen' AS tabelle FROM public.lieferadressen x WHERE x.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
+UNION ALL SELECT 'datenschutz_consents' AS tabelle FROM public.datenschutz_consents x WHERE x.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
+UNION ALL SELECT 'crm_dubletten_ignoriert' AS tabelle FROM public.crm_dubletten_ignoriert x WHERE x.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
+UNION ALL SELECT 'aktivitaeten' AS tabelle FROM public.aktivitaeten x WHERE x.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
+UNION ALL SELECT 'aktivitaet_dokumente' AS tabelle FROM public.aktivitaet_dokumente x WHERE x.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
+UNION ALL SELECT 'pipeline_eintraege' AS tabelle FROM public.pipeline_eintraege x WHERE x.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
+UNION ALL SELECT 'kontakt_firmen' FROM public.kontakt_firmen k JOIN public.kontakte p ON p.id = k.kontakt_id WHERE p.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
+UNION ALL SELECT 'kontakt_praeferenzen' FROM public.kontakt_praeferenzen k JOIN public.kontakte p ON p.id = k.kontakt_id WHERE p.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
+UNION ALL SELECT 'pipeline_verlauf' FROM public.pipeline_verlauf k JOIN public.pipeline_eintraege p ON p.id = k.pipeline_id WHERE p.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d')
+) s GROUP BY 1 ORDER BY 1;
+
 -- ── TEIL B: je Tabelle eine Abfrage ──────────────────────────────────────────────────────────────
 SELECT * FROM public.weinausbau WHERE tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d') ORDER BY tenant_id;
 SELECT * FROM public.weinausbau_weingaerten WHERE tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d') ORDER BY tenant_id;
@@ -253,4 +284,16 @@ SELECT p.tenant_id AS betrieb, k.* FROM public.export_dokumente k JOIN public.ex
 SELECT p.tenant_id AS betrieb, k.* FROM public.kosteneintrag_behaelter k JOIN public.kosteneintraege p ON p.id = k.kosteneintrag_id WHERE p.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d') ORDER BY 1;
 SELECT p.tenant_id AS betrieb, k.* FROM public.kosteneintrag_weingaerten k JOIN public.kosteneintraege p ON p.id = k.kosteneintrag_id WHERE p.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d') ORDER BY 1;
 SELECT p.tenant_id AS betrieb, k.* FROM public.behandlung_grundstuecke k JOIN public.behandlungen p ON p.id = k.behandlung_id WHERE p.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d') ORDER BY 1;
-SELECT tenant_id, rechnung_prefix, rechnung_suffix, rechnung_stellen, rechnung_zaehler, rechnung_zaehler_jahr, charge_prefix, charge_zaehler, liefernummer_prefix, liefernummer_zaehler, export_prefix, export_zaehler FROM public.tenant_einstellungen WHERE tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d');
+SELECT tenant_id, rechnung_prefix, rechnung_suffix, rechnung_stellen, rechnung_zaehler, rechnung_zaehler_jahr, charge_prefix, charge_zaehler, liefernummer_prefix, liefernummer_zaehler, export_prefix, export_zaehler, weinausbau_zaehler, angebot_zaehler, auftrag_zaehler, lieferschein_zaehler, gutschrift_zaehler, storno_zaehler, account_zaehler, bmd_debitor_zaehler, bmd_kreditor_zaehler FROM public.tenant_einstellungen WHERE tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d');
+-- CRM (Nachtrag 08.12.2026)
+SELECT * FROM public.firmen WHERE tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d') ORDER BY tenant_id;
+SELECT * FROM public.kontakte WHERE tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d') ORDER BY tenant_id;
+SELECT * FROM public.lieferadressen WHERE tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d') ORDER BY tenant_id;
+SELECT * FROM public.datenschutz_consents WHERE tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d') ORDER BY tenant_id;
+SELECT * FROM public.crm_dubletten_ignoriert WHERE tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d') ORDER BY tenant_id;
+SELECT * FROM public.aktivitaeten WHERE tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d') ORDER BY tenant_id;
+SELECT * FROM public.aktivitaet_dokumente WHERE tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d') ORDER BY tenant_id;
+SELECT * FROM public.pipeline_eintraege WHERE tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d') ORDER BY tenant_id;
+SELECT p.tenant_id AS betrieb, k.* FROM public.kontakt_firmen k JOIN public.kontakte p ON p.id = k.kontakt_id WHERE p.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d') ORDER BY 1;
+SELECT p.tenant_id AS betrieb, k.* FROM public.kontakt_praeferenzen k JOIN public.kontakte p ON p.id = k.kontakt_id WHERE p.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d') ORDER BY 1;
+SELECT p.tenant_id AS betrieb, k.* FROM public.pipeline_verlauf k JOIN public.pipeline_eintraege p ON p.id = k.pipeline_id WHERE p.tenant_id IN ('097f67ed-381e-4bb3-952e-758aa9d3a501', '0569d025-576d-4d47-a102-17173835dc5d') ORDER BY 1;
